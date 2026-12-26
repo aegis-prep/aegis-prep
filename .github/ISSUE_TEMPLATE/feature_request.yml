@@ -1,0 +1,59 @@
+name: Feature / Parser Request
+description: Propose a new deterministic parser, IaC/language support, or compliance rulepack check.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Aegis-Prep enforces **Zero Code Retention**, **zero external runtime dependencies** (Python 3.11+ stdlib only), and **Jidoka Andon-Stop** (zero hallucinated `VERIFIED`). Please describe deterministic static signals that can be verified locally from code or IaC.
+
+  - type: dropdown
+    id: target_stack
+    attributes:
+      label: Target Language / IaC / Compliance Scope
+      options:
+        - Kubernetes / Helm YAML
+        - AWS CloudFormation / CDK
+        - Pulumi / OpenTofu / Terraform
+        - Go / Rust / Java / C#
+        - Python / TypeScript / JavaScript
+        - AI / LLM / MCP / OWASP Agentic Security Rulepack
+        - HTML Evidence Room / CLI UX
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: compliance_question
+    attributes:
+      label: Security Questionnaire Control / Problem Statement
+      description: Which buyer security question (CAIQ v4, SIG, OWASP LLM/Agentic, EU AI Act, MCP) does this solve?
+      placeholder: "e.g., Verify Kubernetes PodSecurityContext sets runAsNonRoot: true and readOnlyRootFilesystem: true."
+    validations:
+      required: true
+
+  - type: textarea
+    id: static_signal
+    attributes:
+      label: Deterministic Code / Config Example (Positive & Risk Cases)
+      description: Show an anonymized example of both a VERIFIED configuration and a misconfiguration that should trigger ANDON_STOP.
+      placeholder: |
+        Positive (should VERIFIED):
+        ```yaml
+        ...
+        ```
+        Risk / Missing (should ANDON_STOP):
+        ```yaml
+        ...
+        ```
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: Core Invariant Alignment
+      options:
+        - label: This control can be verified deterministically from repository files without requiring third-party cloud APIs or external runtime dependencies.
+          required: true

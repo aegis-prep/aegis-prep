@@ -1,0 +1,69 @@
+name: Bug Report
+description: Report a parser false positive, missed extraction, redaction bug, or CLI/HTML error.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please provide a minimal, reproducible case. **Do NOT paste real API keys, tokens, or proprietary source code.**
+        For security vulnerabilities (such as secret redaction bypasses), use **GitHub Private Vulnerability Reporting** instead — see `SECURITY.md`.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - Extractor (Python / TypeScript / Terraform / Dockerfile / Manifests)
+        - Redactor (Secret masking false positive / false negative)
+        - Jidoka Matcher (VERIFIED / ANDON_STOP verdict logic)
+        - HTML Evidence Room Report / Print PDF / CSV Export
+        - CLI / Packaging
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Aegis-Prep Version & Environment
+      placeholder: "e.g., aegis-prep 0.1.0 | Python 3.12 | Ubuntu 24.04 / macOS 15"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Snippet & Command
+      description: Provide the smallest anonymized file snippet and exact CLI command that reproduces the issue.
+      placeholder: |
+        File (`app/example.py`):
+        ```python
+        ...
+        ```
+        Command:
+        ```bash
+        uv run python -m aegis_prep scan --repo ./repro --out ./dist --offline
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior vs. Actual Behavior
+      description: State what status/fact should be emitted and what Aegis-Prep actually produced.
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: hygiene
+    attributes:
+      label: Pre-Submission Checks
+      options:
+        - label: I confirmed no real credentials, secrets, or confidential client code are included in this report.
+          required: true
+        - label: If this is a security vulnerability, I have verified it belongs in a public issue (otherwise I will use Private Vulnerability Reporting).
+          required: true

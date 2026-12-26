@@ -1,0 +1,129 @@
+"""Typed data models for Aegis-Prep scan facts and Jidoka questionnaire results."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass(slots=True)
+class Fact:
+    """A single deterministically extracted fact tied to file, line range, and SHA-256 hashes."""
+
+    fact_id: str
+    domain: str
+    control_tags: list[str]
+    summary: str
+    signal: str  # "positive" | "warning" | "risk" | "info"
+    file_path: str
+    line_start: int
+    line_end: int
+    file_sha256: str
+    snippet_sha256: str
+    redacted_snippet: str
+    redactions_applied: int = 0
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class Subprocessor:
+    """An externally identified third-party subprocessor inferred from dependency manifests."""
+
+    vendor: str
+    category: str
+    package: str
+    role: str
+    file_path: str
+    line_number: int
+    file_sha256: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class ScanResult:
+    """Complete deterministic extraction output written to scan_facts.json."""
+
+    schema_version: str
+    tool: dict[str, Any]
+    scanned_at: str
+    repository: dict[str, Any]
+    file_hashes: dict[str, str]
+    subprocessors: list[Subprocessor]
+    facts: list[Fact]
+    stats: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "tool": self.tool,
+            "scanned_at": self.scanned_at,
+            "repository": self.repository,
+            "file_hashes": self.file_hashes,
+            "subprocessors": [s.to_dict() for s in self.subprocessors],
+            "facts": [f.to_dict() for f in self.facts],
+            "stats": self.stats,
+        }
+
+
+@dataclass(slots=True)
+class QuestionItem:
+    """A buyer security questionnaire item."""
+
+    id: str
+    category: str
+    question: str
+
+
+@dataclass(slots=True)
+class EvidenceCitation:
+    """A verified evidence pointer attached to a questionnaire answer."""
+
+    fact_id: str
+    domain: str
+    signal: str
+    summary: str
+    file_path: str
+    line_start: int
+    line_end: int
+    file_sha256: str
+    snippet_sha256: str
+    redacted_snippet: str
+    redactions_applied: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class EvaluatedQuestion:
+    """Jidoka evaluation outcome for a single security questionnaire item."""
+
+    id: str
+    category: str
+    question: str
+    status: str  # "VERIFIED" | "ANDON_STOP"
+    matcher_mode: str  # "deterministic_offline" | "gemini_facts_only" | "gemini_andon_override"
+    matched_rule: str
+    answer_draft: str
+    andon_reason: str | None = None
+    human_action_checklist: list[str] = field(default_factory=list)
+    citations: list[EvidenceCitation] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "category": self.category,
+            "question": self.question,
+            "status": self.status,
+            "matcher_mode": self.matcher_mode,
+            "matched_rule": self.matched_rule,
+            "answer_draft": self.answer_draft,
+            "andon_reason": self.andon_reason,
+            "human_action_checklist": self.human_action_checklist,
+            "citations": [c.to_dict() for c in self.citations],
+        }

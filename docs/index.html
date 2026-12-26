@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aegis-Prep — Local-First Zero-Retention Security Evidence Room</title>
+  <meta name="description" content="Deterministic local-first CLI that verifies B2B security questionnaires (CAIQ, AI/MCP, IaC) from your codebase with SHA-256 citations, secret redaction, and Jidoka Andon-Stop." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%25%27%20stop-color%3D%27%2310b981%27/%3E%3Cstop%20offset%3D%27100%25%27%20stop-color%3D%27%230ea5e9%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%278%27%20fill%3D%27%23070c18%27/%3E%3Cpath%20d%3D%27M16%2026s8-4%208-10V8.5L16%205%208%208.5V16c0%206%208%2010%208%2010z%27%20fill%3D%27url(%23g)%27/%3E%3Cpath%20d%3D%27M12.5%2016l2.3%202.3%204.7-4.8%27%20fill%3D%27none%27%20stroke%3D%27%23070c18%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg-base: #070c18;
+      --bg-surface: #0f172a;
+      --bg-elevated: #162036;
+      --bg-code: #090f1d;
+      --border: #24324d;
+      --border-soft: #1c2840;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.35);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.12);
+      --amber-border: rgba(245, 158, 11, 0.38);
+      --sky: #38bdf8;
+      --sky-bg: rgba(56, 189, 248, 0.12);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--sky);
+      outline-offset: 2px;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(rgba(148, 163, 184, 0.085) 1px, transparent 1px),
+        radial-gradient(circle at 80% 0%, #132447 0%, var(--bg-base) 54%);
+      background-size: 24px 24px, 100% 100%;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 24px 20px 72px;
+    }
+
+    /* Top Navigation */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 0 28px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 1.02rem;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+    }
+
+    .nav-links {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 0.86rem;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--text-primary); }
+
+    .version-pill {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      color: #6ee7b7;
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(22, 32, 54, 0.94), rgba(11, 18, 34, 0.98));
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 42px 36px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 54px rgba(0, 0, 0, 0.42);
+      margin-bottom: 34px;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--emerald), var(--sky) 45%, transparent 85%);
+    }
+
+    .eyebrow-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .pill-emerald {
+      background: var(--emerald-bg);
+      color: #6ee7b7;
+      border: 1px solid var(--emerald-border);
+    }
+
+    .pill-sky {
+      background: var(--sky-bg);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .pill-slate {
+      background: rgba(148, 163, 184, 0.1);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .hero h1 {
+      margin: 0 0 14px;
+      font-size: clamp(1.85rem, 3.6vw, 2.7rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+      max-width: 820px;
+    }
+
+    .hero h1 span {
+      background: linear-gradient(90deg, #6ee7b7, #38bdf8);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-desc {
+      margin: 0 0 26px;
+      font-size: 1.02rem;
+      color: var(--text-secondary);
+      max-width: 740px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #03150e;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 11px 20px;
+      border-radius: 10px;
+      transition: filter 0.15s ease, transform 0.15s ease;
+    }
+
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-secondary:hover { border-color: var(--sky); background: #1b2844; }
+
+    /* Section Headings */
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin: 40px 0 18px;
+      flex-wrap: wrap;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--emerald);
+      margin-bottom: 4px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 1.4rem;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }
+
+    .section-sub {
+      margin: 4px 0 0;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    /* Bento Demo Grid */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .bento-grid { grid-template-columns: 1fr; }
+      .hero { padding: 28px 22px; }
+    }
+
+    .demo-card {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(2, 6, 23, 0.3);
+      transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .demo-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--emerald), rgba(56, 189, 248, 0.25) 70%, transparent);
+    }
+
+    .demo-card.honesty::before {
+      background: linear-gradient(90deg, var(--amber), rgba(245, 158, 11, 0.2) 70%, transparent);
+    }
+
+    .demo-card:hover {
+      border-color: var(--sky);
+      transform: translateY(-2px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 36px rgba(2, 6, 23, 0.45);
+    }
+
+    .demo-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .demo-tag {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: #bae6fd;
+    }
+
+    .demo-card.honesty .demo-tag {
+      color: #fcd34d;
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+
+    .demo-ratio {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #6ee7b7;
+    }
+
+    .demo-card.honesty .demo-ratio { color: #fcd34d; }
+
+    .demo-card h3 {
+      margin: 0 0 6px;
+      font-size: 1.12rem;
+      letter-spacing: -0.015em;
+    }
+
+    .demo-card p {
+      margin: 0 0 16px;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .mini-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.45);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .mini-bar-fill {
+      height: 100%;
+      background: var(--emerald);
+      border-radius: 999px;
+    }
+
+    .demo-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .demo-stats span {
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .demo-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--sky);
+    }
+
+    /* Architecture Panel */
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 28px rgba(2, 6, 23, 0.28);
+    }
+
+    .arch-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Quickstart Terminal */
+    .terminal {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .terminal-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #0e1628;
+      border-bottom: 1px solid var(--border-soft);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .dots {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dots i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #27344f;
+    }
+
+    .copy-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+
+    .copy-btn:hover { border-color: var(--sky); }
+
+    .terminal pre {
+      margin: 0;
+      padding: 18px 20px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+
+    .cmd-comment { color: #64748b; }
+    .cmd-prompt { color: #10b981; user-select: none; }
+
+    /* Guarantees Grid */
+    .pillars {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 22px;
+    }
+
+    @media (max-width: 820px) {
+      .pillars { grid-template-columns: 1fr; }
+    }
+
+    .pillar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .pillar h4 {
+      margin: 0 0 6px;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+
+    .pillar p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    footer {
+      margin-top: 52px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    footer strong { color: var(--text-secondary); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav class="topbar" aria-label="Primary Navigation">
+      <a class="brand" href="./index.html">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#07111e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        <span>Aegis-Prep</span>
+      </a>
+      <div class="nav-links">
+        <a href="#demos">Live Evidence Rooms</a>
+        <a href="#architecture">Zero-Retention Architecture</a>
+        <a href="#quickstart">3-Line Quickstart</a>
+        <a href="https://github.com/aegis-prep/aegis-prep" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <span class="version-pill">v0.1.0 · Apache-2.0</span>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="eyebrow-row">
+        <span class="pill pill-emerald">Local-First / Zero Code Retention</span>
+        <span class="pill pill-sky">Zero Runtime Dependencies</span>
+        <span class="pill pill-slate">Jidoka Andon-Stop Engine</span>
+      </div>
+      <h1>Answer B2B Security Questionnaires with <span>Verifiable SHA-256 Code Evidence</span> — Never Hallucinated "Yes"</h1>
+      <p class="hero-desc">
+        Aegis-Prep scans your local Git repository using Python AST analysis plus deterministic TypeScript/JS, Terraform HCL, Dockerfile, and manifest scanners.
+        Every <strong>CODE VERIFIED</strong> claim is anchored to exact file paths, line numbers, and SHA-256 hashes inside a standalone, zero-CDN HTML Evidence Room.
+        Anything unverified or requiring legal/SOC 2 attestation halts cleanly as <strong>ANDON STOP</strong>.
+      </p>
+      <div class="hero-actions">
+        <a class="btn-primary" href="#demos">Explore 4 Live Evidence Rooms</a>
+        <a class="btn-secondary" href="https://github.com/aegis-prep/aegis-prep" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        <a class="btn-secondary" href="#quickstart">3-Line Quickstart</a>
+      </div>
+    </header>
+
+    <section id="demos" aria-labelledby="demos-heading">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Interactive Live Demos · Zero External CDN</div>
+          <h2 class="section-title" id="demos-heading">Inspect Real Evidence Room Reports</h2>
+          <p class="section-sub">Every report below was generated 100% offline. Try the NDA-Safe toggle, per-citation snippet viewer, <code>/</code> search, CSV export, and <code>Ctrl+P</code> PDF print mode.</p>
+        </div>
+      </div>
+
+      <div class="bento-grid">
+        <a class="demo-card" href="./demos/sample-ai-saas.html">
+          <div>
+            <div class="demo-top">
+              <span class="demo-tag">Reference Full-Stack AI SaaS</span>
+              <span class="demo-ratio">14 / 19 VERIFIED</span>
+            </div>
+            <h3>sample_ai_saas (Reference Fixture)</h3>
+            <p>Full-stack AI app with OpenAI ZDR / <code>store=False</code>, Bedrock, Vertex AI, MCP schemas, Terraform KMS/TLS/S3, and an intentional hardcoded key scrubbed to <code>****REDACTED****</code>.</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 73.7%;"></div></div>
+            <div class="demo-stats">
+              <span>8 files</span>
+              <span>30 facts</span>
+              <span>10 subprocessors</span>
+              <span>1 secret redacted</span>
+            </div>
+          </div>
+          <span class="demo-cta">Open Evidence Room &rarr;</span>
+        </a>
+
+        <a class="demo-card" href="./demos/mcp-servers.html">
+          <div>
+            <div class="demo-top">
+              <span class="demo-tag">Live OSS · TypeScript + Python</span>
+              <span class="demo-ratio">5 / 30 VERIFIED</span>
+            </div>
+            <h3>modelcontextprotocol/servers</h3>
+            <p>Official MCP reference servers. Deterministically verifies 41 production <code>inputSchema</code> tools, 45 <code>readOnlyHint</code>/<code>destructiveHint</code> boundaries, 7 non-root Dockerfiles, and 16 MCP SDK manifests.</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 16.7%;"></div></div>
+            <div class="demo-stats">
+              <span>533 files</span>
+              <span>116 prod facts</span>
+              <span>16 subprocessors</span>
+              <span>309 test/doc skipped</span>
+            </div>
+          </div>
+          <span class="demo-cta">Open Evidence Room &rarr;</span>
+        </a>
+
+        <a class="demo-card" href="./demos/gpt-researcher.html">
+          <div>
+            <div class="demo-top">
+              <span class="demo-tag">Live OSS · FastAPI + Multi-LLM + IaC</span>
+              <span class="demo-ratio">2 / 30 VERIFIED</span>
+            </div>
+            <h3>assafelovic/gpt-researcher</h3>
+            <p>Multi-LLM RAG agent with Terraform &amp; multi-stage Dockerfiles. Verifies subprocessors &amp; VPC security groups while halting on mixed commercial/enterprise LLM routing, floating <code>node:slim</code> tags, and AWS SigV4 URL redaction.</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 6.7%;"></div></div>
+            <div class="demo-stats">
+              <span>949 files</span>
+              <span>45 prod facts</span>
+              <span>21 subprocessors</span>
+              <span>3 SigV4 secrets masked</span>
+            </div>
+          </div>
+          <span class="demo-cta">Open Evidence Room &rarr;</span>
+        </a>
+
+        <a class="demo-card honesty" href="./demos/openai-agents-python.html">
+          <div>
+            <div class="demo-top">
+              <span class="demo-tag">Anti-Hallucination Benchmark</span>
+              <span class="demo-ratio">1 / 30 VERIFIED · 29 ANDON STOP</span>
+            </div>
+            <h3>openai/openai-agents-python</h3>
+            <p>A pure Python SDK with 1,449 test &amp; example files. Aegis-Prep refuses to cite unit tests or example Dockerfiles as production proof — honestly halting 29 of 30 controls as <strong>ANDON STOP</strong>.</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 3.3%;"></div></div>
+            <div class="demo-stats">
+              <span>1,818 files</span>
+              <span>30 prod facts</span>
+              <span>7 subprocessors</span>
+              <span>0 test/example FPs</span>
+            </div>
+          </div>
+          <span class="demo-cta">Inspect Honest Andon Stops &rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <section id="architecture" aria-labelledby="arch-heading">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Threat Model &amp; Trust Boundary</div>
+          <h2 class="section-title" id="arch-heading">Zero Code Retention Architecture</h2>
+          <p class="section-sub">Raw source files never cross the local security boundary. Optional LLM drafting receives stripped AST metadata only and is policed by a deterministic post-validation guardrail.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <svg class="arch-svg" viewBox="0 0 1060 280" role="img" aria-label="Zero Code Retention Architecture Diagram" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="boxGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#162036"/>
+              <stop offset="100%" stop-color="#0d1527"/>
+            </linearGradient>
+            <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+            </marker>
+            <marker id="arrowSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+          </defs>
+
+          <!-- Local Air-Gapped Trust Boundary -->
+          <rect x="12" y="14" width="760" height="252" rx="14" fill="rgba(16, 185, 129, 0.04)" stroke="#10b981" stroke-width="1.5" stroke-dasharray="7 5"/>
+          <text x="30" y="38" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">LOCAL MACHINE BOUNDARY — 100% OFFLINE DETERMINISTIC CORE (RAW SOURCE NEVER LEAVES DISK)</text>
+
+          <!-- Box 1: Target Repo -->
+          <rect x="30" y="64" width="190" height="114" rx="10" fill="url(#boxGrad)" stroke="#24324d" stroke-width="1.2"/>
+          <text x="46" y="88" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">INPUT</text>
+          <text x="46" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Local Git Repo</text>
+          <text x="46" y="132" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Py AST · TS/JS · IaC</text>
+          <text x="46" y="149" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Dockerfile · Manifests</text>
+          <text x="46" y="166" fill="#64748b" font-family="ui-monospace, monospace" font-size="10.5">Non-prod tests isolated</text>
+
+          <!-- Arrow 1->2 -->
+          <line x1="220" y1="121" x2="262" y2="121" stroke="#10b981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
+
+          <!-- Box 2: Extractor + Redactor -->
+          <rect x="270" y="64" width="225" height="114" rx="10" fill="url(#boxGrad)" stroke="#10b981" stroke-opacity="0.5" stroke-width="1.2"/>
+          <text x="286" y="88" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">DETERMINISTIC ENGINE</text>
+          <text x="286" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Extractor + Redactor</text>
+          <text x="286" y="132" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">SHA-256 File/Snippet Hash</text>
+          <text x="286" y="149" fill="#fda4af" font-family="ui-monospace, monospace" font-size="11">****REDACTED**** Scrubbing</text>
+          <text x="286" y="166" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Jidoka Andon-Stop Matcher</text>
+
+          <!-- Arrow 2->3 -->
+          <line x1="495" y1="121" x2="537" y2="121" stroke="#10b981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
+
+          <!-- Box 3: Output Artifacts -->
+          <rect x="545" y="64" width="208" height="114" rx="10" fill="url(#boxGrad)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.2"/>
+          <text x="561" y="88" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">STANDALONE ARTIFACTS</text>
+          <text x="561" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Evidence Room HTML</text>
+          <text x="561" y="132" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="11">NDA-Safe Default Toggle</text>
+          <text x="561" y="149" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Zero-CDN · Print/PDF Ready</text>
+          <text x="561" y="166" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">+ scan_facts.json &amp; CSV</text>
+
+          <!-- Footer note inside local box -->
+          <rect x="30" y="198" width="723" height="50" rx="8" fill="#090f1d" stroke="#1c2840"/>
+          <text x="46" y="219" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="11" font-weight="700">JIDOKA INVARIANT:</text>
+          <text x="182" y="219" fill="#cbd5e1" font-family="-apple-system, sans-serif" font-size="12">Zero hallucinated VERIFIED. Missing proof, risk findings, or legal/SOC 2 items always halt as ANDON_STOP.</text>
+          <text x="46" y="237" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Python 3.11+ standard library only · Zero third-party runtime packages · Byte-deterministic manifest SHA-256</text>
+
+          <!-- Optional Hybrid Lane outside airgap -->
+          <line x1="772" y1="121" x2="808" y2="121" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrowSky)"/>
+          <rect x="816" y="54" width="230" height="172" rx="12" fill="rgba(56, 189, 248, 0.05)" stroke="#24324d" stroke-width="1.2"/>
+          <text x="832" y="78" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">OPTIONAL HYBRID MODE</text>
+          <text x="832" y="100" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="13.5" font-weight="700">Facts-Only LLM Drafting</text>
+          <text x="832" y="122" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="11.5">Opt-in only (unset --offline +</text>
+          <text x="832" y="138" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="11.5">GEMINI_API_KEY configured).</text>
+          <text x="832" y="164" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="10.5">&#x2713; AST metadata only</text>
+          <text x="832" y="181" fill="#fda4af" font-family="ui-monospace, monospace" font-size="10.5">&#x2717; Zero raw code / snippets</text>
+          <text x="832" y="206" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="10.5">&#x2713; Post-validation Andon lock</text>
+        </svg>
+      </div>
+
+      <div class="pillars">
+        <div class="pillar">
+          <h4>True External NDA Mode (<code>--strip-snippets</code>)</h4>
+          <p>Interactive reports open in <em>AST Fact &amp; Hash Only</em> view by default; pass <code>--strip-snippets</code> when sharing externally to physically omit every code snippet block from the HTML DOM.</p>
+        </div>
+        <div class="pillar">
+          <h4>Honest Static Boundaries</h4>
+          <p>Aegis-Prep explicitly refuses to verify SOC 2 Type II, penetration tests, DPAs, incident SLAs, or BCDR drills from code — eliminating legal liability from "lying Yes" AI tools.</p>
+        </div>
+        <div class="pillar">
+          <h4>Print &amp; PDF Audit Ready</h4>
+          <p>Press <code>Ctrl+P</code> inside any Evidence Room to export a clean white-paper audit dossier with expanded subprocessor tables and intact cryptographic citations.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" aria-labelledby="qs-heading">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Run Locally in Under 10 Seconds</div>
+          <h2 class="section-title" id="qs-heading">3-Line Offline Quickstart</h2>
+          <p class="section-sub">Requires only Python 3.11+ and <code>uv</code>. Zero external runtime dependencies, zero telemetry, zero accounts.</p>
+        </div>
+      </div>
+
+      <div class="terminal">
+        <div class="terminal-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><span style="margin-left:8px;">bash — local-only offline scan</span></span>
+          <button type="button" class="copy-btn" id="copy-qs">Copy Commands</button>
+        </div>
+        <pre id="qs-code"><span class="cmd-comment"># 1. Clone and install Aegis-Prep into an isolated virtualenv</span>
+<span class="cmd-prompt">$ </span>git clone https://github.com/aegis-prep/aegis-prep.git &amp;&amp; cd aegis-prep &amp;&amp; uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e .
+
+<span class="cmd-comment"># 2. Scan any local Git repo against the built-in 30-question CAIQ + AI Security baseline</span>
+<span class="cmd-prompt">$ </span>uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --offline
+
+<span class="cmd-comment"># 3. Open your standalone Evidence Room report locally (macOS: open / Linux: xdg-open)</span>
+<span class="cmd-prompt">$ </span>open ./dist/evidence_room_report.html</pre>
+      </div>
+    </section>
+
+    <footer>
+      <div><strong>Aegis-Prep</strong> — Open-Source Zero-Retention Security Questionnaire Engine (Apache-2.0) · <a href="https://github.com/aegis-prep/aegis-prep" style="color:#7dd3fc;text-decoration:none;" target="_blank" rel="noopener noreferrer">github.com/aegis-prep/aegis-prep</a></div>
+      <div>100% Standalone HTML · Zero External CDN · Zero Tracking</div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById("copy-qs");
+      const commands = [
+        "git clone https://github.com/aegis-prep/aegis-prep.git && cd aegis-prep && uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e .",
+        "uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --offline",
+        "open ./dist/evidence_room_report.html"
+      ].join("\n");
+
+      btn.addEventListener("click", () => {
+        const confirmCopied = () => {
+          const orig = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = orig; }, 1500);
+        };
+        const fallbackCopy = () => {
+          const ta = document.createElement("textarea");
+          ta.value = commands;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            if (document.execCommand("copy")) confirmCopied();
+          } finally {
+            document.body.removeChild(ta);
+          }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(commands).then(confirmCopied).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+name: Jidoka Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  jidoka-gate:
+    name: Secret Redaction, Andon-Stop & Standalone HTML Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create isolated .venv and install Aegis-Prep
+        run: |
+          uv venv --clear .venv --python 3.12
+          uv pip install --python .venv/bin/python -e ".[dev]"
+
+      - name: Gate 1 — Run pytest suite
+        run: uv run pytest -v
+
+      - name: Gate 2 — Execute offline fixture scan
+        run: |
+          uv run python -m aegis_prep scan \
+            --repo ./fixtures/sample_ai_saas \
+            --questions ./fixtures/buyer_questionnaire.csv \
+            --out ./dist \
+            --offline
+
+      - name: Gate 3 — Audit secret redaction, Jidoka Andon-Stop & zero-CDN HTML
+        run: |
+          uv run python - <<'PY'
+          import json
+          import pathlib
+          import re
+          import tempfile
+          from aegis_prep.extractor import scan_repository
+          from aegis_prep.matcher import load_questions, match_questionnaire
+
+          facts_path = pathlib.Path("dist/scan_facts.json")
+          html_path = pathlib.Path("dist/evidence_room_report.html")
+          assert facts_path.exists() and html_path.exists(), "Missing dist outputs"
+
+          facts_text = facts_path.read_text(encoding="utf-8")
+          html_text = html_path.read_text(encoding="utf-8")
+
+          # 1. Secret leak check
+          forbidden = "sk-proj-" + "syntheticTestFixtureSecretValue9876543210abcdef"
+          assert forbidden not in facts_text, "SECRET LEAK in scan_facts.json!"
+          assert forbidden not in html_text, "SECRET LEAK in evidence_room_report.html!"
+          assert "****REDACTED****" in facts_text, "Missing redaction marker in scan_facts.json"
+          assert "****REDACTED****" in html_text, "Missing redaction marker in HTML"
+
+          # 2. Every VERIFIED item must have >=1 non-risk citation with valid 64-char SHA-256
+          data = json.loads(facts_text)
+          assert data["tool"]["zero_code_retention"] is True
+          for item in data["questionnaire_summary"]["results"]:
+              if item["status"] == "VERIFIED":
+                  assert len(item["citations"]) >= 1, f"{item['id']} VERIFIED without citations!"
+                  for cit in item["citations"]:
+                      assert cit["signal"] != "risk", f"{item['id']} VERIFIED with risk citation!"
+                      assert len(cit["file_sha256"]) == 64, f"Invalid SHA-256 on {item['id']}"
+                      assert cit["line_start"] >= 1, f"Invalid line number on {item['id']}"
+
+          # 3. Empty repository MUST produce 0 VERIFIED across all 30 built-in CAIQ+AI questions
+          with tempfile.TemporaryDirectory() as tmp:
+              (pathlib.Path(tmp) / "README.md").write_text("# empty\n", encoding="utf-8")
+              empty_scan = scan_repository(tmp)
+              empty_eval = match_questionnaire(load_questions(None), empty_scan, offline=True)
+              false_positives = [q.id for q in empty_eval if q.status == "VERIFIED"]
+              assert not false_positives, f"False VERIFIED on empty repo: {false_positives}"
+
+          # 4. Zero-CDN & NDA-Safe default HTML check
+          assert not re.search(r'<script[^>]+src=["\']https?://', html_text, re.I), "External script CDN found!"
+          assert not re.search(r'<link[^>]+href=["\']https?://', html_text, re.I), "External stylesheet CDN found!"
+          assert 'class="mode-nda-safe"' in html_text, "HTML report does not default to NDA-Safe mode!"
+
+          print("[Jidoka CI Gate] ALL CHECKS PASSED.")
+          PY
+
+      - name: Upload Evidence Room Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-room-report
+          path: |
+            dist/scan_facts.json
+            dist/evidence_room_report.html
+          retention-days: 14

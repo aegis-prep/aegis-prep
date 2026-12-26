@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/aegis-prep/aegis-prep/security/advisories/new
+    about: Do not open public issues for security vulnerabilities. Submit confidentially via GitHub Private Vulnerability Reporting (see SECURITY.md).
+  - name: Live Evidence Room Demos
+    url: https://aegis-prep.github.io/aegis-prep/
+    about: Inspect interactive, zero-CDN Evidence Room HTML demos generated 100% offline.
