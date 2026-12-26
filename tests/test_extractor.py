@@ -704,7 +704,7 @@ def test_r2_s1_default_scan_never_executes_git_and_blocks_fsmonitor_rce(tmp_path
         "GIT_AUTHOR_EMAIL": "test@example.com",
         "GIT_COMMITTER_NAME": "Test",
         "GIT_COMMITTER_EMAIL": "test@example.com",
-        "PATH": "/usr/bin:/bin",
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
     }
     subprocess.run(["git", "-C", str(repo_dir), "init", "-b", "main"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo_dir), "add", "app.py"], check=True, capture_output=True)
@@ -716,8 +716,9 @@ def test_r2_s1_default_scan_never_executes_git_and_blocks_fsmonitor_rce(tmp_path
     marker = tmp_path / "rce_marker.txt"
     git_config = repo_dir / ".git" / "config"
     git_config.write_text(
-        git_config.read_text(encoding="utf-8") + f'\n[core]\n\tfsmonitor = "touch \'{marker}\' #"\n',
+        git_config.read_text(encoding="utf-8") + f'\n[core]\n\tfsmonitor = "touch \'{marker.as_posix()}\' #"\n',
         encoding="utf-8",
+        newline="\n",
     )
 
     # (3) Monkeypatch subprocess.run to raise -> default scan MUST NOT invoke subprocess at all
@@ -736,14 +737,16 @@ def test_r2_s1_default_scan_never_executes_git_and_blocks_fsmonitor_rce(tmp_path
     if loose_ref.exists():
         loose_ref.unlink()
     (repo_dir / ".git" / "packed-refs").write_text(
-        f"# pack-refs with: peeled fully-peeled sorted\n{real_sha} refs/heads/main\n", encoding="utf-8"
+        f"# pack-refs with: peeled fully-peeled sorted\n{real_sha} refs/heads/main\n",
+        encoding="utf-8",
+        newline="\n",
     )
     packed_scan = scan_repository(repo_dir)
     assert packed_scan.repository["git_commit"] == real_sha
     assert packed_scan.repository["git_branch"] == "main"
 
     # (4b) detached HEAD resolution (40-hex)
-    (repo_dir / ".git" / "HEAD").write_text(f"{real_sha}\n", encoding="utf-8")
+    (repo_dir / ".git" / "HEAD").write_text(f"{real_sha}\n", encoding="utf-8", newline="\n")
     detached_scan = scan_repository(repo_dir)
     assert detached_scan.repository["git_commit"] == real_sha
 
@@ -751,7 +754,7 @@ def test_r2_s1_default_scan_never_executes_git_and_blocks_fsmonitor_rce(tmp_path
     wt_dir = tmp_path / "worktree_repo"
     wt_dir.mkdir()
     (wt_dir / "app.py").write_text("x = 1\n", encoding="utf-8")
-    (wt_dir / ".git").write_text("gitdir: ../poisoned_repo/.git\n", encoding="utf-8")
+    (wt_dir / ".git").write_text("gitdir: ../poisoned_repo/.git\n", encoding="utf-8", newline="\n")
     wt_scan = scan_repository(wt_dir)
     assert wt_scan.repository["git_commit"] == "GITDIR_POINTER_NOT_FOLLOWED"
     wt_html = build_html_report(wt_scan, [])
@@ -759,7 +762,7 @@ def test_r2_s1_default_scan_never_executes_git_and_blocks_fsmonitor_rce(tmp_path
 
     # (2) Even with --trust-git, fsmonitor=false prevents marker creation
     monkeypatch.undo()
-    (repo_dir / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (repo_dir / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8", newline="\n")
     trusted_scan = scan_repository(repo_dir, trust_git=True)
     assert not marker.exists(), "fsmonitor RCE executed during --trust-git scan!"
     assert trusted_scan.repository["git_commit"] == real_sha
