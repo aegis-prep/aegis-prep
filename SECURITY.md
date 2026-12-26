@@ -21,12 +21,12 @@ Instead, report vulnerabilities confidentially using **GitHub Private Vulnerabil
 We treat the following classes of issues as high-priority security defects under Aegis-Prep's core invariants:
 
 1. **Secret Redaction Bypass**: Any credential, API key, token, private key, JWT, or embedded password that leaks unredacted into `scan_facts.json` or `evidence_room_report.html`.
-2. **False `VERIFIED` Bypass (Jidoka Failure)**: A crafted file or non-production path (`tests/`, `examples/`, `docs/`) that causes Aegis-Prep to emit `VERIFIED` without valid production evidence or despite contradicting `risk` findings.
-3. **Zero Code Retention Boundary Violation**: Any code path that opens a network connection or transmits raw files, code snippets, or telemetry. Aegis-Prep has no network code; any such path is a defect.
+2. **False `PATTERN_FOUND` Bypass (Jidoka Failure)**: A crafted file or non-production path (`tests/`, `examples/`, `docs/`) that causes Aegis-Prep to emit `PATTERN_FOUND` without valid production evidence or despite contradicting `risk` findings.
+3. **Local-Only Boundary Violation**: Any code path that opens a network connection or transmits raw files, code snippets, or telemetry. Aegis-Prep has no network code; any such path is a defect.
 4. **Standalone HTML XSS or External Resource Leakage**: Any injection vector in `evidence_room_report.html` or unintended external network/CDN reference.
 
 ## Response & Remediation Process
 
-- **Acknowledgment**: Within 72 hours of a private report.
+- **Acknowledgment**: Best effort, typically within 7 days of a private report (single maintainer).
 - **Triage & Regression Test**: We reproduce locally, add a failing TDD security regression test, and verify the fix passes the full Jidoka Quality Gate before disclosure.
 - **Coordinated Disclosure**: Once patched and released, we publish a GitHub Security Advisory crediting the reporter (unless anonymity is requested).

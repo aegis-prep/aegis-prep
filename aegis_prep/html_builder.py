@@ -57,24 +57,28 @@ def build_html_report(
 ) -> str:
     """Render a completely standalone, CDN-free dark-navy CISO Evidence Room HTML report."""
     total_q = len(evaluated)
-    verified_count = sum(1 for q in evaluated if q.status == "VERIFIED")
-    andon_count = total_q - verified_count
-    verified_pct = round((verified_count / total_q) * 100, 1) if total_q else 0.0
+    pattern_found_count = sum(1 for q in evaluated if q.status == "PATTERN_FOUND")
+    andon_count = total_q - pattern_found_count
+    verified_pct = round((pattern_found_count / total_q) * 100, 1) if total_q else 0.0
     andon_pct = round(100.0 - verified_pct, 1) if total_q else 0.0
 
     # SVG Donut Chart geometry (radius 54, circumference ~339.292)
     radius = 54.0
     circumference = 2.0 * math.pi * radius
-    verified_arc = circumference * (verified_count / total_q) if total_q else 0.0
+    verified_arc = circumference * (pattern_found_count / total_q) if total_q else 0.0
     andon_arc = circumference - verified_arc
 
     repo_name = html.escape(str(scan.repository.get("name", "unknown")))
     raw_commit = str(scan.repository.get("git_commit", "")).strip()
     raw_dirty = scan.repository.get("git_dirty")
+    git_trusted = bool(scan.repository.get("git_trusted", False))
     is_no_git = not raw_commit or raw_commit.upper() in ("UNTRACKED_NO_GIT", "N/A", "NONE")
     if raw_commit.upper() == "SUBDIRECTORY_SNAPSHOT":
         git_commit_title = "Subdirectory snapshot inside a parent Git repository (no standalone commit)"
         git_commit_display = "subdirectory snapshot (no commit)"
+    elif raw_commit.upper() == "GITDIR_POINTER_NOT_FOLLOWED":
+        git_commit_title = "Git worktree or submodule .git file pointer (not followed for safety)"
+        git_commit_display = "Git worktree/submodule pointer (commit not resolved)"
     elif is_no_git:
         git_commit_title = "Local Snapshot (No Git VCS)"
         git_commit_display = "Local Snapshot (No Git VCS)"
@@ -144,8 +148,8 @@ def build_html_report(
     # Build Question Cards HTML
     cards_html_parts: list[str] = []
     for item in evaluated:
-        is_verified = item.status == "VERIFIED"
-        status_cls = "status-verified" if is_verified else "status-andon"
+        is_verified = item.status == "PATTERN_FOUND"
+        status_cls = "status-pattern" if is_verified else "status-andon"
         status_label = "PATTERN FOUND IN CODE" if is_verified else "ACTION REQUIRED (ANDON STOP)"
         search_blob = " ".join(
             [
@@ -185,7 +189,7 @@ def build_html_report(
             snippet_box_html = (
                 (
                     '<div class="snippet-box" data-snippet-box>'
-                    '<div class="snippet-banner">Redacted Code Snippet (secrets auto-masked)</div>'
+                    '<div class="snippet-banner">Code snippet (known secret patterns masked — review before sharing)</div>'
                     f'<pre><code>{_highlight_redacted(cit.redacted_snippet)}</code></pre>'
                     '</div>'
                 )
@@ -283,7 +287,7 @@ def build_html_report(
             "id": q.id,
             "category": q.category,
             "question": q.question,
-            "status": "PATTERN FOUND IN CODE" if q.status == "VERIFIED" else "ACTION REQUIRED (ANDON STOP)",
+            "status": "PATTERN FOUND IN CODE" if q.status == "PATTERN_FOUND" else "ACTION REQUIRED (ANDON STOP)",
             "response_draft": q.answer_draft,
             "citations": "; ".join(
                 (
@@ -316,6 +320,11 @@ def build_html_report(
         """
     )
 
+    git_tracking_note = (
+        f"<span>Untracked/ignored files: {int(scan.stats.get('untracked_files_count', 0))} (excluded from positive matches)</span>"
+        if git_trusted
+        else "<span>Git tracking not checked (run with --trust-git)</span>"
+    )
     demo_banner_html = (
         f'<div class="demo-disclaimer" role="note">{html.escape(demo_disclaimer)}</div>'
         if demo_disclaimer
@@ -327,7 +336,7 @@ def build_html_report(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none';" />
   <title>Aegis-Prep Evidence Room — {repo_name}</title>
   <link rel="icon" type="image/svg+xml" href="{_FAVICON_DATA_URI}" />
   <style>
@@ -453,6 +462,12 @@ def build_html_report(
       background: var(--emerald-bg);
       color: #6ee7b7;
       border: 1px solid var(--emerald-border);
+    }}
+
+    .badge-zcr.badge-snippets-embedded {{
+      background: var(--amber-bg);
+      color: #fcd34d;
+      border-color: var(--amber-border);
     }}
 
     .badge-mode {{
@@ -612,7 +627,7 @@ def build_html_report(
       display: flex;
     }}
 
-    .progress-verified {{
+    .progress-pattern {{
       background: var(--emerald);
       height: 100%;
     }}
@@ -901,12 +916,12 @@ def build_html_report(
       pointer-events: none;
     }}
 
-    .q-card.status-verified {{
+    .q-card.status-pattern {{
       border-color: rgba(16, 185, 129, 0.26);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(16, 185, 129, 0.06), 0 8px 24px rgba(2, 6, 23, 0.28);
     }}
 
-    .q-card.status-verified::before {{
+    .q-card.status-pattern::before {{
       background: linear-gradient(90deg, var(--emerald), rgba(16, 185, 129, 0.12) 65%, transparent);
     }}
 
@@ -972,7 +987,7 @@ def build_html_report(
       border-radius: 999px;
     }}
 
-    .status-pill.status-verified {{
+    .status-pill.status-pattern {{
       background: var(--emerald-bg);
       color: #6ee7b7;
       border: 1px solid var(--emerald-border);
@@ -1372,7 +1387,7 @@ def build_html_report(
       }}
 
       .badge-zcr,
-      .status-pill.status-verified,
+      .status-pill.status-pattern,
       .fact-id {{
         background: #ecfdf5 !important;
         color: #065f46 !important;
@@ -1454,16 +1469,16 @@ def build_html_report(
           </div>
           <div>
             <h1>Aegis-Prep — Security Evidence Room</h1>
-            <p class="hero-sub">SHA-256-anchored B2B security questionnaire verification dossier</p>
+            <p class="hero-sub">Static pattern report with SHA-256 file references — not a security assessment</p>
           </div>
         </div>
         <div class="badges">
-          <span class="badge-zcr">
+          <span class="badge-zcr{" badge-snippets-embedded" if include_snippets else ""}">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
             </svg>
-            LOCAL-FIRST / ZERO CODE RETENTION
+            {"LOCAL-ONLY / MASKED SNIPPETS EMBEDDED" if include_snippets else "LOCAL-ONLY / NO SOURCE SNIPPETS"}
           </span>
           <span class="badge-mode">{mode_badge}</span>
         </div>
@@ -1498,6 +1513,7 @@ def build_html_report(
         This report is generated by heuristic static pattern matching and is <strong>not an audit, security certification, or legal guarantee</strong>.
         Supported static analyzers cover <strong>Python (AST)</strong>, <strong>JavaScript/TypeScript (lexical/regex)</strong>, <strong>Terraform <code>resource</code> blocks</strong>, <strong>Dockerfiles</strong>, and 3 dependency manifests (<code>requirements.txt</code>, <code>pyproject.toml</code>, <code>package.json</code>).
         All draft responses require <strong>human review before sending</strong> to customers or auditors.
+        <code>manifest_sha256</code> is computed over all scanned files; <code>scan_facts.json</code> <code>file_hashes</code> includes cited files only by default (pass <code>--full-manifest</code> for all files).
       </div>
       <div class="scope-metrics">
         <span>Scanned: {files_scanned}</span>
@@ -1506,6 +1522,7 @@ def build_html_report(
         <span>Skipped (binary): {skipped_binary_count}</span>
         <span>Skipped (UTF-16): {skipped_utf16_count}</span>
         <span>Parse failed (Python): {parse_failed_count}</span>
+        {git_tracking_note}
       </div>
     </section>
 
@@ -1529,7 +1546,7 @@ def build_html_report(
           <div class="donut-legend">
             <div class="legend-item">
               <span class="legend-dot"><span class="dot dot-emerald"></span>Pattern Found</span>
-              <strong>{verified_count} ({verified_pct:.1f}%)</strong>
+              <strong>{pattern_found_count} ({verified_pct:.1f}%)</strong>
             </div>
             <div class="legend-item">
               <span class="legend-dot"><span class="dot dot-amber"></span>Andon Stop</span>
@@ -1547,7 +1564,7 @@ def build_html_report(
         <h2 class="panel-title">Scan Summary</h2>
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-num emerald">{verified_count}</div>
+            <div class="kpi-num emerald">{pattern_found_count}</div>
             <div class="kpi-lbl">PATTERN FOUND IN CODE</div>
           </div>
           <div class="kpi-card">
@@ -1568,10 +1585,10 @@ def build_html_report(
           </div>
         </div>
         <div class="progress-bar" aria-hidden="true">
-          <div class="progress-verified" style="width: {verified_pct:.1f}%"></div>
+          <div class="progress-pattern" style="width: {verified_pct:.1f}%"></div>
         </div>
         <div class="progress-caption">
-          <span>Pattern Found in Code: {verified_count}/{total_q}</span>
+          <span>Pattern Found in Code: {pattern_found_count}/{total_q}</span>
           <span>Human Action Required (Andon Stop): {andon_count}/{total_q}</span>
         </div>
       </div>
@@ -1614,7 +1631,7 @@ def build_html_report(
           </select>
           <div class="pill-filter" role="group" aria-label="Filter by status">
             <button type="button" class="filter-btn active" data-status-filter="ALL" aria-pressed="true">All ({total_q})</button>
-            <button type="button" class="filter-btn" data-status-filter="VERIFIED" aria-pressed="false">Pattern Found ({verified_count})</button>
+            <button type="button" class="filter-btn" data-status-filter="PATTERN_FOUND" aria-pressed="false">Pattern Found ({pattern_found_count})</button>
             <button type="button" class="filter-btn" data-status-filter="ANDON_STOP" aria-pressed="false">Andon Stop ({andon_count})</button>
           </div>
         </div>
@@ -1626,7 +1643,7 @@ def build_html_report(
     </main>
 
     <footer>
-      <div class="footer-brand">Structured with Aegis-Prep — Open-Source Zero-Retention Security Questionnaire Engine</div>
+      <div class="footer-brand">Structured with Aegis-Prep — Open-Source Offline Security Questionnaire Triage CLI</div>
       <div>Manifest SHA-256: <code>{manifest_sha[:16]}</code> · 100% Standalone HTML (Zero External CDN)</div>
     </footer>
   </div>

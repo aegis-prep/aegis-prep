@@ -17,7 +17,10 @@ from aegis_prep.matcher import load_questions, match_questionnaire
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aegis-prep",
-        description="Aegis-Prep: Local-first, zero-code-retention B2B security questionnaire verification engine.",
+        description=(
+            "Aegis-Prep: Local-first, offline CLI that maps static code/IaC patterns to a "
+            "security-questionnaire starter baseline, with Jidoka Andon-Stop for everything it cannot match."
+        ),
     )
     parser.add_argument("--version", action="version", version=f"aegis-prep {__version__}")
 
@@ -45,12 +48,15 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_cmd.add_argument(
         "--offline",
         action="store_true",
-        help="No-op compatibility flag (Aegis-Prep always runs 100%% offline with zero network calls).",
+        help=argparse.SUPPRESS,
     )
     scan_cmd.add_argument(
         "--include-snippets",
         action="store_true",
-        help="Include redacted code snippets in scan_facts.json and evidence_room_report.html (omitted by default).",
+        help=(
+            "Include masked code snippets in scan_facts.json and evidence_room_report.html (omitted by default). "
+            "Uses a limited pattern set for masking; undetected secrets may remain — review before sharing."
+        ),
     )
     scan_cmd.add_argument(
         "--strip-snippets",
@@ -61,6 +67,19 @@ def _build_parser() -> argparse.ArgumentParser:
         "--demo-disclaimer",
         default=None,
         help="Optional disclaimer banner text rendered at the top of the HTML report.",
+    )
+    scan_cmd.add_argument(
+        "--trust-git",
+        action="store_true",
+        help="For repositories with a trusted .git/config only (clean/smudge filters may still run). Enables hardened git dirty check and tracked-file filtering.",
+    )
+    scan_cmd.add_argument(
+        "--full-manifest",
+        action="store_true",
+        help=(
+            "Include SHA-256 hashes for all scanned files in scan_facts.json file_hashes "
+            "(by default, file_hashes includes only files cited by extracted facts; manifest_sha256 always covers all files)."
+        ),
     )
     scan_cmd.add_argument(
         "--fail-on",
@@ -80,26 +99,29 @@ def run_scan(
     offline: bool = True,
     include_snippets: bool = False,
     demo_disclaimer: str | None = None,
+    trust_git: bool = False,
+    full_manifest: bool = False,
 ) -> dict[str, object]:
     """Execute the full offline scan -> match -> emit pipeline and return summary metadata."""
     _ = offline
-    scan_result = scan_repository(repo)
+    output_path = Path(out_dir).resolve()
+    facts_path = output_path / "scan_facts.json"
+    html_path = output_path / "evidence_room_report.html"
+    scan_result = scan_repository(repo, trust_git=trust_git, exclude_paths=(facts_path, html_path))
     questions = load_questions(questions_csv)
 
     evaluated = match_questionnaire(questions, scan_result, offline=True)
 
-    output_path = Path(out_dir).resolve()
     output_path.mkdir(parents=True, exist_ok=True)
 
-    facts_path = output_path / "scan_facts.json"
-    html_path = output_path / "evidence_room_report.html"
-
-    # Persist scan_facts.json (omits redacted_snippet by default unless include_snippets=True)
-    payload = scan_result.to_dict(include_snippets=include_snippets)
+    # Persist scan_facts.json (omits redacted_snippet and non-cited file_hashes by default)
+    payload = scan_result.to_dict(include_snippets=include_snippets, full_manifest=full_manifest)
     payload["tool"]["include_snippets"] = include_snippets
+    payload["tool"]["source_snippets_embedded"] = include_snippets
+    payload["tool"]["full_manifest"] = full_manifest
     payload["questionnaire_summary"] = {
         "total_questions": len(evaluated),
-        "verified_count": sum(1 for q in evaluated if q.status == "VERIFIED"),
+        "pattern_found_count": sum(1 for q in evaluated if q.status == "PATTERN_FOUND"),
         "andon_stop_count": sum(1 for q in evaluated if q.status == "ANDON_STOP"),
         "offline_mode": True,
         "results": [q.to_dict(include_snippets=include_snippets) for q in evaluated],
@@ -114,8 +136,8 @@ def run_scan(
     )
     html_path.write_text(html_content, encoding="utf-8")
 
-    verified = sum(1 for q in evaluated if q.status == "VERIFIED")
-    andon = len(evaluated) - verified
+    pattern_found = sum(1 for q in evaluated if q.status == "PATTERN_FOUND")
+    andon = len(evaluated) - pattern_found
     risk_facts_count = sum(1 for f in scan_result.facts if f.signal == "risk")
 
     return {
@@ -128,7 +150,7 @@ def run_scan(
         "redactions_applied": scan_result.stats["total_redactions_applied"],
         "risk_facts_count": risk_facts_count,
         "total_questions": len(evaluated),
-        "verified_count": verified,
+        "pattern_found_count": pattern_found,
         "andon_stop_count": andon,
         "offline_mode": True,
     }
@@ -152,6 +174,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 offline=True,
                 include_snippets=args.include_snippets and not args.strip_snippets,
                 demo_disclaimer=args.demo_disclaimer,
+                trust_git=args.trust_git,
+                full_manifest=args.full_manifest,
             )
         except (FileNotFoundError, ValueError, OSError) as exc:
             print(f"[Aegis-Prep] Error: {exc}", file=sys.stderr)
@@ -164,7 +188,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{summary['redactions_applied']} secret redaction(s)"
         )
         print(
-            f"[Aegis-Prep] Questionnaire: {summary['verified_count']} PATTERN FOUND IN CODE / "
+            f"[Aegis-Prep] Questionnaire: {summary['pattern_found_count']} PATTERN FOUND IN CODE / "
             f"{summary['andon_stop_count']} ACTION REQUIRED (ANDON STOP) "
             f"(Total: {summary['total_questions']})"
         )

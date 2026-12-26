@@ -1,56 +1,73 @@
 # Aegis-Prep
 
-**Local-first, zero-code-retention B2B security questionnaire verification engine with Jidoka Andon-Stop controls.**
+**Local-first, offline CLI that maps static code/IaC patterns to a security-questionnaire starter baseline, with Jidoka Andon-Stop for everything it cannot match.**
 
 B2B AI startups routinely lose weeks answering 100+ row enterprise security questionnaires. Existing "AI questionnaire SaaS" tools often force a difficult trade-off: upload proprietary source code to a third-party cloud, or rely on an LLM to draft unverified `"Yes"` answers without code citations.
 
-**Aegis-Prep** runs 100% locally with zero runtime dependencies. It deterministically analyzes Python ASTs, TypeScript/JavaScript source, Terraform HCL blocks, Dockerfiles, and dependency manifests, anchors every claim to exact file paths, line ranges, and SHA-256 hashes, scrubs secrets automatically, and compiles a standalone, zero-CDN CISO Evidence Room HTML report.
+**Aegis-Prep** runs 100% locally with zero runtime dependencies. It deterministically analyzes Python ASTs, TypeScript/JavaScript source, Terraform HCL blocks, Dockerfiles, and dependency manifests, references exact file paths, line ranges, and SHA-256 file hashes, masks a limited set of known secret patterns, and compiles a standalone, zero-CDN CISO Evidence Room HTML report.
 
 ---
 
 ## Live Evidence Room Demos
 
-Inspect zero-CDN, single-file CISO Evidence Room reports generated 100% offline with `--offline` directly on the **[Live Demo Portal](https://aegis-prep.github.io/aegis-prep/)**:
+Inspect zero-CDN, single-file CISO Evidence Room reports generated 100% offline directly on the **[Live Demo Portal](https://aegis-prep.github.io/aegis-prep/)**:
 
 | Demo Report | Target Type | Offline Verdict | What It Demonstrates |
 | --- | --- | --- | --- |
-| [Live Portal (`aegis-prep.github.io/aegis-prep`)](https://aegis-prep.github.io/aegis-prep/) | Landing & Demo Hub | 4 snippet-free reports | Zero-CDN architecture overview & 3-line quickstart |
-| [sample_ai_saas](https://aegis-prep.github.io/aegis-prep/demos/sample-ai-saas.html) | Self-Authored Synthetic Fixture (19-Q CSV) | **12 PATTERN FOUND / 7 ANDON_STOP** | MCP schemas/annotations, Terraform KMS/TLS/S3/RDS, non-root Dockerfile, synthetic key redaction (`****REDACTED****`), plus honest `ANDON_STOP` on `AP-01` (contractual retention) & `AP-02` (mixed SDKs) |
-| [modelcontextprotocol/servers](https://aegis-prep.github.io/aegis-prep/demos/mcp-servers.html) | Live OSS · `aeb33c4a7f97` (30-Q baseline) | **5 PATTERN FOUND / 25 ANDON_STOP** | 533 files (309 non-prod isolated), 129 facts, 16 SDK entries; matches `AP-03`, `AP-07`, `AP-08`, `AP-17`, `AP-18` |
-| [assafelovic/gpt-researcher](https://aegis-prep.github.io/aegis-prep/demos/gpt-researcher.html) | Live OSS · `972de01cdb27` (30-Q baseline) | **2 PATTERN FOUND / 28 ANDON_STOP** | 949 files (484 non-prod isolated, 3 large & 58 binary skipped), 51 facts, 21 SDK entries, 3 presigned URL signatures redacted; matches `AP-03`, `AP-04` while halting on mixed LLM routing & floating `node:slim` tags |
-| [openai/openai-agents-python](https://aegis-prep.github.io/aegis-prep/demos/openai-agents-python.html) | Live OSS · `a5c9c90380be` (30-Q baseline) | **2 PATTERN FOUND / 28 ANDON_STOP** | 1,817 files (1,448 non-prod isolated, 9 binary & 1 symlink skipped), 64 facts, 7 SDK entries; matches `AP-03`, `AP-04` and halts 28/30 controls honestly |
+| [Live Portal (`aegis-prep.github.io/aegis-prep`)](https://aegis-prep.github.io/aegis-prep/) | Landing & Demo Hub | 4 snippet-free reports | Zero-CDN architecture overview & quickstart |
+| [sample_ai_saas](https://aegis-prep.github.io/aegis-prep/demos/sample-ai-saas.html) | Self-Authored Synthetic Fixture (19-Q CSV) | **11 PATTERN FOUND / 8 ANDON_STOP** | MCP schemas/annotations, Terraform KMS/TLS/S3/RDS, non-root Dockerfile, synthetic key masking (`****REDACTED****`), plus honest `ANDON_STOP` on `AP-01` (contractual retention), `AP-02` (mixed SDKs), and `AP-09` (negative exec check always halts) |
+| [modelcontextprotocol/servers](https://aegis-prep.github.io/aegis-prep/demos/mcp-servers.html) | Live OSS · `aeb33c4a7f97` (30-Q baseline) | **3 PATTERN FOUND / 27 ANDON_STOP** | 533 files (309 non-prod isolated), 157 facts, 16 SDK entries; matches `AP-03`, `AP-17`, `AP-18` while halting `AP-07` (38/79 tools) & `AP-08` (48/79 tools) on partial coverage |
+| [assafelovic/gpt-researcher](https://aegis-prep.github.io/aegis-prep/demos/gpt-researcher.html) | Live OSS · `972de01cdb27` (30-Q baseline) | **1 PATTERN FOUND / 29 ANDON_STOP** | 949 files (484 non-prod isolated, 3 large & 58 binary skipped), 59 facts, 21 SDK entries, 3 presigned URL signatures masked; matches `AP-04` while halting `AP-03` (unlisted `langchain_aws` import), mixed LLM routing & floating `node:slim` tags |
+| [openai/openai-agents-python](https://aegis-prep.github.io/aegis-prep/demos/openai-agents-python.html) | Live OSS · `a5c9c90380be` (30-Q baseline) | **2 PATTERN FOUND / 28 ANDON_STOP** | 1,817 files (1,448 non-prod isolated, 9 binary & 1 symlink skipped), 92 facts, 7 SDK entries; matches `AP-03`, `AP-04` and halts 28/30 controls honestly |
 
 ---
 
-## Core Design Guarantees
+## Design Principles
 
 - **100% Offline, Zero Network Calls**: Python 3.11+ standard library only (`dependencies = []`) with zero network imports (`urllib`, `socket`, `http.client` are not imported anywhere in `aegis_prep/`). Raw source files never leave your machine.
 - **Jidoka Andon-Stop Discipline**: Borrowed from Toyota Production System quality engineering. Aegis-Prep marks `PATTERN FOUND IN CODE` **only** when a built-in starter question ID and wording match an explicit static rule backed by production code/IaC patterns without blocking risk findings. Missing evidence, risk findings (hardcoded secret, `shell=True`, insecure `jwt.decode`, root container, unpinned base image, unencrypted DB, or mixed commercial/cloud AI SDKs), custom CSV questions, or external/legal attestations halt cleanly as `ANDON_STOP` (`[HUMAN ACTION REQUIRED]`).
 - **Non-Production Path Isolation**: Files under `tests/`, `__tests__/`, `integration_tests/`, `examples/`, `docs/`, `evals/`, `fixtures/`, or `*.test.*` / `test_*.py` remain hashed in `manifest_sha256` and scanned for risk findings (leaked high-confidence provider credentials, dangerous execution, root containers, open security groups — labeled `non_production: true`), but **never** earn positive production `PATTERN FOUND IN CODE` verdicts.
-- **Snippets Omitted by Default & Print/PDF Export**: Default output omits source code snippets from both `evidence_room_report.html` and `scan_facts.json`, keeping only structured summaries, file/line references, and SHA-256 hashes. Pass **`--include-snippets`** when you explicitly want redacted code snippets embedded for internal review, alongside `/` search, RFC-4180 CSV export, and `@media print` PDF export.
-- **Mandatory Secret Scrubbing**: Extracted snippets and summaries pass through `aegis_prep/redactor.py` (`****REDACTED****`), covering OpenAI, Anthropic, Google, AWS (`AKIA`/`ASIA` + SigV4 `X-Amz-Security-Token`/`X-Amz-Signature`), GitHub, Slack, Stripe, HuggingFace, Tavily, Groq, xAI, PEM private keys, JWTs, Bearer tokens, connection strings, and `.env` credential assignments.
+- **Snippet-Free by Default & Print/PDF Export**: Default output omits source code snippets from both `evidence_room_report.html` and `scan_facts.json`, keeping only structured summaries, file/line references, and SHA-256 hashes. `manifest_sha256` is computed over all scanned files, while `scan_facts.json` `file_hashes` lists cited files only by default (pass `--full-manifest` to include all scanned file hashes). Pass **`--include-snippets`** when you explicitly want masked code snippets embedded for internal review, alongside `/` search, RFC-4180 CSV export, and `@media print` PDF export.
+- **Best-Effort Secret Masking (Limited Pattern Set; Not a Secret Scanner)**: Extracted snippets (when `--include-snippets` is passed) and summaries pass through `aegis_prep/redactor.py` (`****REDACTED****`), covering OpenAI, Anthropic, Google, AWS (`AKIA`/`ASIA` + SigV4 `X-Amz-Security-Token`/`X-Amz-Signature`), GitHub, GitLab, Slack, Stripe, SendGrid, npm, Azure Storage `AccountKey`, Google OAuth (`GOCSPX-`), DigitalOcean (`dop_v1_`), HuggingFace, Tavily, Groq, xAI, PEM private keys, JWTs, Bearer/Basic tokens, connection strings, and `.env`/config credential assignments, plus broad key-name masking on snippet context lines. **Undetected secrets may still remain in `--include-snippets` output; Aegis-Prep does not replace dedicated secret scanners (e.g. Gitleaks or TruffleHog).**
 
 ---
 
-## Quick Start
+## Install
 
-### 1. Clone and create an isolated environment with `uv`
+Run directly without installing via [`uvx`](https://docs.astral.sh/uv/guides/tools/):
+
+```bash
+uvx aegis-prep scan --repo /path/to/your-repo --out ./aegis-out
+```
+
+Or install globally with `pipx` or `pip`:
+
+```bash
+pipx install aegis-prep
+# or
+pip install aegis-prep
+```
+
+The only official PyPI project is `aegis-prep` (https://pypi.org/project/aegis-prep/). Releases are built and uploaded by this repository's `publish.yml` workflow through PyPI Trusted Publishing, with attestations.
+
+## Quick Start (From Source & Reference Fixture)
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/aegis-prep/aegis-prep.git
 cd aegis-prep
-uv venv .venv --python 3.12
-uv pip install --python .venv/bin/python -e ".[dev]"
 ```
 
-### 2. Run an offline scan against the included reference AI SaaS fixture
+### 2. Run a scan against the included reference AI SaaS fixture
+
+`uv run` automatically creates an isolated environment from `uv.lock`:
 
 ```bash
 uv run python -m aegis_prep scan \
   --repo ./fixtures/sample_ai_saas \
   --questions ./fixtures/buyer_questionnaire.csv \
-  --out ./dist \
-  --offline
+  --out ./dist
 ```
 
 Output artifacts in `./dist`:
@@ -73,9 +90,9 @@ uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --includ
 ## Scope & Limitations
 
 - **Heuristic Static Pattern Matching Only**: Aegis-Prep is **not an audit, security certification, or legal guarantee**. Every draft response must be reviewed by a qualified engineer or security owner before sending externally.
-- **Supported Analyzers**: Python (`ast`), JavaScript/TypeScript (lexical/regex patterns), Terraform `resource` blocks (HCL comment-stripped), Dockerfiles, and 3 dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`). Other languages, Helm/K8s manifests, CloudFormation, and runtime cloud console settings are out of scope in v0.1.0.
-- **Coverage Telemetry**: Every HTML report and `scan_facts.json` records exact counts of scanned files, isolated non-production files, skipped files exceeding 2 MiB, skipped binary files, and Python files that failed AST parsing (any parse failure halts negative pattern checks as `ANDON_STOP`).
-- **Custom Questionnaires**: Passing `--questions custom.csv` always halts non-built-in questions as `ANDON_STOP` (attaching potentially related detected facts as reference only), because automated matching is restricted to exact built-in starter question IDs and wording.
+- **Supported Analyzers**: Python (`ast`), JavaScript/TypeScript (lexical/regex patterns), Terraform `resource` blocks (HCL comment-stripped), Dockerfiles, and 3 dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`). Other languages, Helm/K8s manifests, CloudFormation, and runtime cloud console settings are out of scope in v0.1.1.
+- **Scan Coverage**: Every HTML report and `scan_facts.json` records exact counts of scanned files, isolated non-production files, skipped files exceeding 2 MiB, skipped binary/UTF-16 files, Python files that failed AST parsing, and Git tracking status (by default Aegis-Prep never invokes `git` on target repositories; pass `--trust-git` on trusted repositories to enable hardened `git` dirty checks and exclude untracked/ignored files from positive matches).
+- **Custom Questionnaires & Partial Coverage**: Passing `--questions custom.csv` always halts non-built-in questions as `ANDON_STOP` (attaching potentially related detected facts as reference only), because automated matching is restricted to exact built-in starter question IDs and wording. Partial coverage on `AP-07`, `AP-08`, and `AP-12` also halts, and `AP-09` (absence of dangerous execution) always halts for human review.
 
 ---
 
@@ -103,4 +120,4 @@ uv run --locked pytest -v
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](https://github.com/aegis-prep/aegis-prep/blob/main/LICENSE).

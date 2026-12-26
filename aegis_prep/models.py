@@ -63,13 +63,21 @@ class ScanResult:
     facts: list[Fact]
     stats: dict[str, Any]
 
-    def to_dict(self, *, include_snippets: bool = True) -> dict[str, Any]:
+    def to_dict(self, *, include_snippets: bool = True, full_manifest: bool = False) -> dict[str, Any]:
+        tool_out = dict(self.tool)
+        tool_out.pop("zero_code_retention", None)
+        tool_out["source_snippets_embedded"] = bool(include_snippets)
+        if full_manifest:
+            hashes_out = dict(self.file_hashes)
+        else:
+            cited_paths = {f.file_path for f in self.facts if f.file_path}
+            hashes_out = {p: h for p, h in self.file_hashes.items() if p in cited_paths}
         return {
             "schema_version": self.schema_version,
-            "tool": self.tool,
+            "tool": tool_out,
             "scanned_at": self.scanned_at,
             "repository": self.repository,
-            "file_hashes": self.file_hashes,
+            "file_hashes": hashes_out,
             "subprocessors": [s.to_dict() for s in self.subprocessors],
             "facts": [f.to_dict(include_snippets=include_snippets) for f in self.facts],
             "stats": self.stats,
@@ -115,7 +123,7 @@ class EvaluatedQuestion:
     id: str
     category: str
     question: str
-    status: str  # "VERIFIED" | "ANDON_STOP"
+    status: str  # "PATTERN_FOUND" | "ANDON_STOP"
     matcher_mode: str  # "deterministic_offline"
     matched_rule: str
     answer_draft: str

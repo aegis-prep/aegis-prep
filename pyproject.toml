@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aegis-prep"
-version = "0.1.0"
-description = "Local-first, zero-code-retention B2B security questionnaire verification engine with Jidoka Andon-Stop controls."
+version = "0.1.1"
+description = "Local-first, offline CLI that maps static code/IaC patterns to a security-questionnaire starter baseline, with Jidoka Andon-Stop for everything it cannot match."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -15,7 +15,7 @@ authors = [
 ]
 keywords = ["security", "compliance", "questionnaire", "mcp", "ai-security", "devsecops", "static-analysis"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
@@ -27,11 +27,6 @@ classifiers = [
     "Topic :: Security",
 ]
 dependencies = []
-
-[project.optional-dependencies]
-dev = [
-    "pytest>=8.0.0",
-]
 
 [dependency-groups]
 dev = [

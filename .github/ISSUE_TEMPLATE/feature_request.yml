@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Aegis-Prep enforces **Zero Code Retention**, **zero external runtime dependencies** (Python 3.11+ stdlib only), and **Jidoka Andon-Stop** (anything not matched by a deterministic pattern halts for human review). Please describe deterministic static signals that can be verified locally from code or IaC.
+        Aegis-Prep enforces **local-only, snippet-free-by-default execution**, **zero external runtime dependencies** (Python 3.11+ stdlib only), and **Jidoka Andon-Stop** (anything not matched by a deterministic pattern halts for human review). Please describe deterministic static signals that can be checked locally from code or IaC.
 
   - type: dropdown
     id: target_stack
@@ -37,9 +37,9 @@ body:
     id: static_signal
     attributes:
       label: Deterministic Code / Config Example (Positive & Risk Cases)
-      description: Show an anonymized example of both a VERIFIED configuration and a misconfiguration that should trigger ANDON_STOP.
+      description: Show an anonymized example of both a PATTERN_FOUND configuration and a misconfiguration that should trigger ANDON_STOP.
       placeholder: |
-        Positive (should VERIFIED):
+        Positive (should emit PATTERN_FOUND):
         ```yaml
         ...
         ```

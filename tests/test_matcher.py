@@ -13,7 +13,7 @@ FIXTURE_CSV = Path(__file__).resolve().parent.parent / "fixtures" / "buyer_quest
 
 
 def test_missing_evidence_always_triggers_andon_stop(tmp_path: Path) -> None:
-    """An empty / minimal repository MUST NEVER produce VERIFIED for unbacked controls."""
+    """An empty / minimal repository MUST NEVER produce PATTERN_FOUND for unbacked controls."""
     (tmp_path / "README.md").write_text("# Empty repo\n", encoding="utf-8")
     scan = scan_repository(tmp_path)
     questions = load_questions(None)  # Built-in 30-question AI/SaaS starter baseline
@@ -32,12 +32,11 @@ def test_fixture_repo_mixed_verified_and_andon_stop() -> None:
     evaluated = match_questionnaire(questions, scan, offline=True)
     by_id = {q.id: q for q in evaluated}
 
-    # Controls with concrete deterministic evidence -> VERIFIED with citations
+    # Controls with concrete deterministic evidence -> matched with citations
     for expected_verified in (
         "AP-03",
         "AP-07",
         "AP-08",
-        "AP-09",
         "AP-11",
         "AP-12",
         "AP-13",
@@ -47,8 +46,12 @@ def test_fixture_repo_mixed_verified_and_andon_stop() -> None:
         "AP-21",
         "AP-25",
     ):
-        assert by_id[expected_verified].status == "VERIFIED", f"Expected {expected_verified} to be VERIFIED"
+        assert by_id[expected_verified].status == "PATTERN_FOUND", f"Expected {expected_verified} to be PATTERN_FOUND"
         assert len(by_id[expected_verified].citations) >= 1
+
+    # AP-09 (absence of dangerous execution) ALWAYS halts for human review (D8), attaching reference fact
+    assert by_id["AP-09"].status == "ANDON_STOP"
+    assert len(by_id["AP-09"].citations) >= 1
 
     # AP-01 (retention/training is contractual) and AP-02 (mixed direct + cloud AI SDKs) MUST trigger ANDON_STOP
     assert by_id["AP-01"].status == "ANDON_STOP"
@@ -97,7 +100,7 @@ def test_single_column_question_csv_supported(tmp_path: Path) -> None:
 
 
 def test_test_and_example_files_never_earn_verified_verdict(tmp_path: Path) -> None:
-    """Evidence residing solely in tests/ or examples/ MUST NOT earn VERIFIED for production controls."""
+    """Evidence residing solely in tests/ or examples/ MUST NOT earn PATTERN_FOUND for production controls."""
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "main.py").write_text("def hello():\n    return 'hi'\n", encoding="utf-8")
     (tmp_path / "tests").mkdir()
@@ -119,7 +122,7 @@ def test_test_and_example_files_never_earn_verified_verdict(tmp_path: Path) -> N
     by_id = {q.id: q for q in match_questionnaire(questions, scan, offline=True)}
 
     for qid in ("AP-01", "AP-02", "AP-07", "AP-08", "AP-17", "AP-18"):
-        assert by_id[qid].status == "ANDON_STOP", f"{qid} falsely VERIFIED from tests/examples!"
+        assert by_id[qid].status == "ANDON_STOP", f"{qid} falsely matched from tests/examples!"
 
 
 def test_verified_answer_draft_deduplicates_repeated_fact_summaries(tmp_path: Path) -> None:
@@ -139,10 +142,10 @@ def test_verified_answer_draft_deduplicates_repeated_fact_summaries(tmp_path: Pa
         question="Do production containers execute as a non-root OS user inside the Dockerfile?",
     )
     res = match_questionnaire([q], scan, offline=True)[0]
-    assert res.status == "VERIFIED"
+    assert res.status == "PATTERN_FOUND"
     # Must NOT repeat the raw per-fact summary sentence multiple times
     assert res.answer_draft.count("Container executes as non-root OS user") == 0
-    assert "Verified at " in res.answer_draft
+    assert "Pattern at " in res.answer_draft
     assert "1000:1000" in res.answer_draft
     assert "4 Dockerfile" in res.answer_draft
     assert len(res.answer_draft) < 420
@@ -235,7 +238,7 @@ def test_s5_arbitrary_custom_questions_never_verify_even_with_keyword_overlap() 
 
     evaluated = match_questionnaire(adversarial_questions, scan, offline=True)
     for item in evaluated:
-        assert item.status == "ANDON_STOP", f"False VERIFIED on custom question {item.id}: {item.question}"
+        assert item.status == "ANDON_STOP", f"False PATTERN_FOUND on custom question {item.id}: {item.question}"
         assert item.answer_draft.startswith("[HUMAN ACTION REQUIRED]")
 
 

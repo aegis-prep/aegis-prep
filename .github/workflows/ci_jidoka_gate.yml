@@ -45,8 +45,7 @@ jobs:
           uv run python -m aegis_prep scan \
             --repo ./fixtures/sample_ai_saas \
             --questions ./fixtures/buyer_questionnaire.csv \
-            --out ./dist \
-            --offline
+            --out ./dist
 
       - name: Gate 3 — Audit secret redaction, Jidoka Andon-Stop & zero-CDN HTML
         run: |
@@ -72,24 +71,24 @@ jobs:
           assert "****REDACTED****" in facts_text, "Missing redaction marker in scan_facts.json"
           assert "****REDACTED****" in html_text, "Missing redaction marker in HTML"
 
-          # 2. Every VERIFIED item must have >=1 non-risk citation with valid 64-char SHA-256
+          # 2. Every PATTERN_FOUND item must have >=1 non-risk citation with valid 64-char SHA-256
           data = json.loads(facts_text)
           for item in data["questionnaire_summary"]["results"]:
-              if item["status"] == "VERIFIED":
-                  assert len(item["citations"]) >= 1, f"{item['id']} VERIFIED without citations!"
+              if item["status"] == "PATTERN_FOUND":
+                  assert len(item["citations"]) >= 1, f"{item['id']} PATTERN_FOUND without citations!"
                   for cit in item["citations"]:
-                      assert cit["signal"] != "risk", f"{item['id']} VERIFIED with risk citation!"
+                      assert cit["signal"] != "risk", f"{item['id']} PATTERN_FOUND with risk citation!"
                       assert len(cit["file_sha256"]) == 64, f"Invalid SHA-256 on {item['id']}"
                       if cit["file_path"]:
                           assert cit["line_start"] >= 1, f"Invalid line number on {item['id']}"
 
-          # 3. Empty repository MUST produce 0 VERIFIED across all 30 built-in starter baseline questions
+          # 3. Empty repository MUST produce 0 PATTERN_FOUND across all 30 built-in starter baseline questions
           with tempfile.TemporaryDirectory() as tmp:
               (pathlib.Path(tmp) / "README.md").write_text("# empty\n", encoding="utf-8")
               empty_scan = scan_repository(tmp)
               empty_eval = match_questionnaire(load_questions(None), empty_scan, offline=True)
-              false_positives = [q.id for q in empty_eval if q.status == "VERIFIED"]
-              assert not false_positives, f"False VERIFIED on empty repo: {false_positives}"
+              false_positives = [q.id for q in empty_eval if q.status == "PATTERN_FOUND"]
+              assert not false_positives, f"False PATTERN_FOUND on empty repo: {false_positives}"
 
           # 4. Zero-CDN & snippet-free default output check (S3 / D2)
           assert not re.search(r'<script[^>]+src=["\']https?://', html_text, re.I), "External script CDN found!"
@@ -116,6 +115,20 @@ jobs:
           assert fps == [], f"Self-scan false positives in aegis_prep/: {fps}"
           print("[Jidoka CI Gate] Self-scan passed with 0 false-positive secrets in aegis_prep/.")
           PY
+
+      - name: Gate 5 — Build and verify sdist/wheel distributions
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          rm -rf ./dist_pkg /tmp/aegis_pkg_env
+          uv run --with build python -m build --outdir ./dist_pkg
+          uv run --with twine twine check ./dist_pkg/*
+          uv run python scripts/check_dist.py --dist-dir ./dist_pkg
+          uv venv /tmp/aegis_pkg_env
+          uv pip install --python /tmp/aegis_pkg_env/bin/python --no-deps ./dist_pkg/*.whl
+          EXPECTED_VER=$(uv run python -c "import pathlib, tomllib; print('aegis-prep ' + tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])")
+          ACTUAL_VER=$(/tmp/aegis_pkg_env/bin/aegis-prep --version)
+          echo "Built wheel version output: $ACTUAL_VER"
+          test "$ACTUAL_VER" = "$EXPECTED_VER"
 
       - name: Upload Evidence Room Report Artifact
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'

@@ -230,7 +230,7 @@ def test_p2_2_connection_string_placeholders_ignored_and_presigned_urls_separate
         assert "ASIA1234567890ABCDEF" not in f.redacted_snippet
 
     by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
-    assert by_id["AP-04"].status == "VERIFIED"
+    assert by_id["AP-04"].status == "PATTERN_FOUND"
 
 
 @pytest.mark.parametrize(
@@ -259,6 +259,159 @@ def test_a1_connection_string_password_containing_at_sign_fully_redacted() -> No
     assert "Sup3rS3cretP" not in redacted
     assert "@ss" not in redacted
     assert "postgresql://admin:****REDACTED****@db.internal:5432/prod" in redacted
+
+
+def test_r2_a5_expanded_detection_and_broad_snippet_redaction(tmp_path: Path) -> None:
+    """A-5 & D13: Expanded .env/URL/quoted/provider patterns + broad context-line snippet masking + placeholders preserved."""
+    from aegis_prep.cli import main
+    from aegis_prep.extractor import scan_repository
+
+    # 1. All A-5 Layer 1 inputs MUST be detected AND redacted
+    layer1_cases = [
+        # .env format
+        ("PASSWORD=hunter2", "hunter2"),
+        ("API_KEY=plain_api_key_val_99", "plain_api_key_val_99"),
+        ("SECRET_KEY=plain_secret_key_val_99", "plain_secret_key_val_99"),
+        ("DB_PASS=plain_db_pass_val_99", "plain_db_pass_val_99"),
+        ("GITHUB_TOKEN=plain_gh_tok_val_99", "plain_gh_tok_val_99"),
+        ("STRIPE_KEY=plain_stripe_val_99", "plain_stripe_val_99"),
+        ("DB_PASSWORD=p$ss{word}123", "p$ss{word}123"),
+        ("PASSWORD=MySecretVal123;", "MySecretVal123;"),
+        # Connection strings
+        ("postgresql+psycopg2://app:Sup3rDriverPw@db.prod.internal:5432/app", "Sup3rDriverPw"),
+        ("redis://:RedisAuthPw99@cache.prod.internal:6379/0", "RedisAuthPw99"),
+        ("mssql://sa:MssqlProdPw99@sql.prod.internal:1433/db", "MssqlProdPw99"),
+        ("https://admin:HttpBasicPw99@api.prod.internal/hook", "HttpBasicPw99"),
+        ("postgresql://app:slash/pass/99@db.prod.internal/app", "slash/pass/99"),
+        # Quoted assignments
+        ('APP_SECRET = "app_secret_prod_99"', "app_secret_prod_99"),
+        ('TOKEN = "raw_token_prod_99"', "raw_token_prod_99"),
+        ('passphrase = "my_gpg_passphrase_99"', "my_gpg_passphrase_99"),
+        ('DB_PWD = "my_db_pwd_val_99"', "my_db_pwd_val_99"),
+        ('credentials = "cred_blob_val_99"', "cred_blob_val_99"),
+        ('{"x-api-key": "header_api_key_val_99"}', "header_api_key_val_99"),
+        # 6 new provider key patterns
+        ("SG.abcdefghijklmnop.0123456789abcdef", "SG.abcdefghijklmnop.0123456789abcdef"),
+        ("glpat-0123456789abcdefghij", "glpat-0123456789abcdefghij"),
+        ("npm_0123456789abcdefghijklmnopqrst", "npm_0123456789abcdefghijklmnopqrst"),
+        ("DefaultEndpointsProtocol=https;AccountName=a;AccountKey=YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=;", "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo="),
+        ("GOCSPX-0123456789abcdefghij", "GOCSPX-0123456789abcdefghij"),
+        ("dop_v1_0123456789abcdef0123456789abcdef01234567", "dop_v1_0123456789abcdef0123456789abcdef01234567"),
+    ]
+    for raw_line, secret in layer1_cases:
+        redacted, cnt = redact_text(raw_line)
+        assert cnt >= 1, f"Failed to redact: {raw_line}"
+        assert secret not in redacted, f"Secret leaked in: {redacted}"
+        assert detect_secret_matches(raw_line), f"Failed to detect: {raw_line}"
+
+    # 2. .env with PASSWORD=hunter2 emits hardcoded_secret_detected risk fact
+    env_repo = tmp_path / "env_repo"
+    env_repo.mkdir()
+    (env_repo / ".env").write_text("PASSWORD=hunter2\n", encoding="utf-8")
+    env_scan = scan_repository(env_repo)
+    assert any("hardcoded_secret_detected" in f.control_tags for f in env_scan.facts)
+
+    # 3. Context lines (+/-2 lines) around a finding in --include-snippets are masked by Layer 2
+    ctx_repo = tmp_path / "ctx_repo"
+    ctx_repo.mkdir()
+    (ctx_repo / "cfg.py").write_text(
+        'CUSTOM_AUTH_HEADER = "CtxSecretVal!@#"\n'
+        'from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware\n'
+        'app.add_middleware(HTTPSRedirectMiddleware)\n'
+        'SHORT_PWD = "ab9!"\n',
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out"
+    rc = main(["scan", "--repo", str(ctx_repo), "--out", str(out_dir), "--include-snippets"])
+    assert rc == 0
+    html_out = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    json_out = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+    assert "CtxSecretVal!@#" not in html_out
+    assert "CtxSecretVal!@#" not in json_out
+    assert "ab9!" not in html_out
+    assert "ab9!" not in json_out
+    assert "Code snippet (known secret patterns masked" in html_out
+
+    # 4. Existing placeholders, doc URLs, numeric constants, and type annotations remain untouched
+    for safe in (
+        "PASSWORD=${DB_PASS}",
+        "API_KEY={{VAULT_KEY}}",
+        'api_key = "your_api_key_here"',
+        '{"api-key": "your api key here"}',
+        'password = "changeme"',
+        "INPUT_COST_PER_TOKEN = 0.000005",
+        'def reset(cls, token: "contextvars.Token[Span[Any] | None]") -> None:',
+        "https://user:token@host/repo",
+    ):
+        red, cnt = redact_text(safe)
+        assert cnt == 0 and red == safe, f"Over-redacted placeholder: {safe} -> {red}"
+
+
+def test_r3_n1_source_unquoted_assignments_not_flagged_as_secrets(tmp_path: Path) -> None:
+    """N-1: Unquoted assignments in .py/.js/.ts/.tf are code expressions, not hardcoded secrets; .env & quoted literals still detected."""
+    from aegis_prep.cli import main
+    from aegis_prep.extractor import scan_repository
+
+    # 1. All 8 repro lines in app/config.py -> 0 risk facts and --fail-on risk exits 0
+    repo = tmp_path / "py_exprs"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app" / "config.py").write_text(
+        "import os\n"
+        "OPENAI_KEY = os.getenv('OPENAI_API_KEY')\n"
+        "api_key = settings.api_key\n"
+        "password = args.password\n"
+        "password = user_input\n"
+        "secret_key = generate_key\n"
+        "passwd = getpass\n"
+        "client_secret = creds.client_secret\n"
+        "password = form.password.data\n"
+        "password = password_hash\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out_clean"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir), "--fail-on", "risk"])
+    assert rc == 0
+    scan_clean = scan_repository(repo)
+    assert not any("hardcoded_secret_detected" in f.control_tags for f in scan_clean.facts)
+
+    # 2. .env with PASSWORD=hunter2 -> still detected
+    env_repo = tmp_path / "env_real"
+    env_repo.mkdir()
+    (env_repo / ".env").write_text("PASSWORD=hunter2\n", encoding="utf-8")
+    assert any("hardcoded_secret_detected" in f.control_tags for f in scan_repository(env_repo).facts)
+
+    # 3. .py with quoted string literal password = "hunter2xx" -> still detected
+    py_lit = tmp_path / "py_lit"
+    py_lit.mkdir()
+    (py_lit / "bad.py").write_text('password = "hunter2xx"\n', encoding="utf-8")
+    assert any("hardcoded_secret_detected" in f.control_tags for f in scan_repository(py_lit).facts)
+
+    # 4. Dockerfile ENV line with unquoted secret -> detected
+    df_repo = tmp_path / "df_env"
+    df_repo.mkdir()
+    (df_repo / "Dockerfile").write_text("FROM python:3.12-slim\nENV DB_PASSWORD=DockerPlainSecret99\nUSER appuser\n", encoding="utf-8")
+    assert any("hardcoded_secret_detected" in f.control_tags for f in scan_repository(df_repo).facts)
+
+
+def test_r3_b9_single_line_json_pem_redacted_and_author_preserved() -> None:
+    """B-9: Single-line GCP service-account JSON private_key body is fully redacted, while author/authority are preserved."""
+    from aegis_prep.redactor import redact_snippet_line
+
+    gcp_line = '  "private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC\\n-----END PRIVATE KEY-----\\n",'
+    masked, cnt = redact_snippet_line(gcp_line)
+    assert cnt >= 1
+    assert "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC" not in masked
+    assert "BEGIN PRIVATE KEY" not in masked
+    assert "END PRIVATE KEY" not in masked
+    assert REDACTED_TOKEN in masked
+
+    # `author` and `authority` MUST NOT be masked by Layer 2 auth matching
+    for safe_line in ('author = "Jane Doe"', 'authority = "https://idp.example.org"'):
+        out, c = redact_snippet_line(safe_line)
+        assert c == 0 and out == safe_line, f"Unexpectedly masked: {safe_line} -> {out}"
+
+
+
 
 
 

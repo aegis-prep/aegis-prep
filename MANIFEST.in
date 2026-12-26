@@ -1,0 +1,16 @@
+include LICENSE
+include README.md
+include pyproject.toml
+recursive-include aegis_prep *.py
+prune tests
+prune fixtures
+prune docs
+prune .github
+prune _local_ops
+prune scripts
+prune dist
+prune dist_pkg
+prune dist_self
+prune dist_demos
+prune build
+prune tmp_oss_targets

@@ -46,17 +46,20 @@ def test_cli_offline_end_to_end_and_html_integrity(tmp_path: Path) -> None:
 
     # 2. Valid JSON schema & summary
     data = json.loads(facts_text)
-    assert data["tool"]["zero_code_retention"] is True
+    assert "zero_code_retention" not in data["tool"]
+    assert data["tool"]["source_snippets_embedded"] is True
     assert data["tool"]["include_snippets"] is True
     assert data["questionnaire_summary"]["offline_mode"] is True
+    assert data["schema_version"] == "2.0.0"
     assert data["questionnaire_summary"]["total_questions"] == 19
-    assert data["questionnaire_summary"]["verified_count"] == 12
-    assert data["questionnaire_summary"]["andon_stop_count"] == 7
+    assert data["questionnaire_summary"]["pattern_found_count"] == 11
+    assert data["questionnaire_summary"]["andon_stop_count"] == 8
 
     # 3. Standalone HTML Report assertions (zero CDN, facts-only default view, required UI elements)
     assert not re.search(r'<script[^>]+src=["\']https?://', html_text, re.I)
     assert not re.search(r'<link[^>]+href=["\']https?://', html_text, re.I)
-    assert "LOCAL-FIRST / ZERO CODE RETENTION" in html_text
+    assert "LOCAL-ONLY / MASKED SNIPPETS EMBEDDED" in html_text
+    assert "badge-snippets-embedded" in html_text
     assert "Facts &amp; Hashes Only" in html_text
     assert "Redacted Code Snippet" in html_text
     assert 'class="mode-facts-only"' in html_text
@@ -64,7 +67,7 @@ def test_cli_offline_end_to_end_and_html_integrity(tmp_path: Path) -> None:
     assert "ACTION REQUIRED (ANDON STOP)" in html_text
     assert "Export CSV" in html_text
     assert (
-        "Structured with Aegis-Prep — Open-Source Zero-Retention Security Questionnaire Engine"
+        "Structured with Aegis-Prep — Open-Source Offline Security Questionnaire Triage CLI"
         in html_text
     )
     assert "<svg" in html_text
@@ -245,8 +248,8 @@ def test_s9_scope_limitations_and_d4_labels(tmp_path: Path) -> None:
     assert "Scan Summary" in html_text
 
     # Old overstated labels & NDA-Safe completely absent
-    assert "CODE VERIFIED" not in html_text
-    assert "SHA-256 Verified Evidence Citations" not in html_text
+    assert ("CODE " + "VER" + "IFIED") not in html_text
+    assert ("SHA-256 " + "Verified Evidence Citations") not in html_text
     assert "Proposed CISO / Buyer Response" not in html_text
     assert "Audit Telemetry &amp; Assurance Metrics" not in html_text
     assert "nda-safe" not in html_text.lower()
@@ -370,8 +373,8 @@ def test_html_metadata_renders_branch_when_present_and_hides_na(tmp_path: Path) 
     from aegis_prep.models import ScanResult
 
     scan_with_git = ScanResult(
-        schema_version="1.0.0",
-        tool={"name": "aegis-prep", "version": "0.1.0", "mode": "deterministic_static_analysis", "zero_code_retention": True},
+        schema_version="2.0.0",
+        tool={"name": "aegis-prep", "version": "0.1.0", "mode": "deterministic_static_analysis", "source_snippets_embedded": False},
         scanned_at="2026-12-26T00:00:00Z",
         repository={
             "name": "acme-ai",
@@ -391,8 +394,8 @@ def test_html_metadata_renders_branch_when_present_and_hides_na(tmp_path: Path) 
     assert "Local Snapshot (No Git VCS)" not in html_git
 
     scan_no_git = ScanResult(
-        schema_version="1.0.0",
-        tool={"name": "aegis-prep", "version": "0.1.0", "mode": "deterministic_static_analysis", "zero_code_retention": True},
+        schema_version="2.0.0",
+        tool={"name": "aegis-prep", "version": "0.1.0", "mode": "deterministic_static_analysis", "source_snippets_embedded": False},
         scanned_at="2026-12-26T00:00:00Z",
         repository={
             "name": "acme-local",
@@ -411,3 +414,262 @@ def test_html_metadata_renders_branch_when_present_and_hides_na(tmp_path: Path) 
     assert "(N/A)" not in html_local
     assert "UNTRACKED_NO_GIT" not in html_local
     assert "Local Snapshot (No Git VCS)" in html_local
+
+
+def test_r2_a3_no_overstated_verification_wording_or_legacy_status(tmp_path: Path) -> None:
+    """A-3 & D10: Output uses PATTERN_FOUND, pattern_found_count, schema 2.0.0, and avoids overstated verification wording."""
+    out_dir = tmp_path / "out"
+    rc = main(["scan", "--repo", str(FIXTURE_REPO), "--questions", str(FIXTURE_CSV), "--out", str(out_dir)])
+    assert rc == 0
+
+    facts_text = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+    html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    data = json.loads(facts_text)
+
+    assert data["schema_version"] == "2.0.0"
+    assert "pattern_found_count" in data["questionnaire_summary"]
+    assert "verified_count" not in data["questionnaire_summary"]
+    statuses = {r["status"] for r in data["questionnaire_summary"]["results"]}
+    assert statuses <= {"PATTERN_FOUND", "ANDON_STOP"}
+    assert "PATTERN_FOUND" in statuses
+
+    for forbidden in (
+        "Verified " + "at",
+        "Confirmed" + " ",
+        "Enforced " + "via",
+        "verification " + "engine",
+        "verification " + "dossier",
+        "zero hardcoded credentials detected",
+    ):
+        assert forbidden not in facts_text, f"Overstated phrase {forbidden!r} found in scan_facts.json"
+        assert forbidden not in html_text, f"Overstated phrase {forbidden!r} found in HTML"
+
+    assert "Pattern at " in facts_text
+    assert "Static pattern report with SHA-256 file references" in html_text
+    assert "Open-Source Offline Security Questionnaire Triage CLI" in html_text
+    assert 'data-status-filter="PATTERN_FOUND"' in html_text
+
+
+def test_r2_a6_snippet_badge_json_flag_and_cited_only_file_hashes(tmp_path: Path) -> None:
+    """A-6, D11 & D12: Dynamic snippet badge, source_snippets_embedded bool, and cited-only file_hashes by default."""
+    repo = tmp_path / "mini_repo"
+    repo.mkdir()
+    (repo / "Dockerfile").write_text("FROM python:3.12-slim\nUSER appuser\n", encoding="utf-8")
+    (repo / ".env").write_text("APP_ENV=production\n", encoding="utf-8")
+    (repo / "customers").mkdir()
+    (repo / "customers" / "acme_migration.sql").write_text("SELECT 1;\n", encoding="utf-8")
+
+    # 1. Default run (snippet-free, cited-only file_hashes)
+    out_def = tmp_path / "out_default"
+    assert main(["scan", "--repo", str(repo), "--out", str(out_def)]) == 0
+    html_def = (out_def / "evidence_room_report.html").read_text(encoding="utf-8")
+    data_def = json.loads((out_def / "scan_facts.json").read_text(encoding="utf-8"))
+
+    assert "LOCAL-ONLY / NO SOURCE SNIPPETS" in html_def
+    assert ("ZERO CODE " + "RETENTION") not in html_def.upper()
+    assert "zero_code_retention" not in data_def["tool"]
+    assert data_def["tool"]["source_snippets_embedded"] is False
+    assert data_def["repository"]["files_scanned"] == 3
+    assert set(data_def["file_hashes"].keys()) == {"Dockerfile"}
+    assert ".env" not in data_def["file_hashes"]
+    assert "customers/acme_migration.sql" not in data_def["file_hashes"]
+
+    # 2. --include-snippets + --full-manifest
+    out_snip = tmp_path / "out_snippets"
+    assert main(["scan", "--repo", str(repo), "--out", str(out_snip), "--include-snippets", "--full-manifest"]) == 0
+    html_snip = (out_snip / "evidence_room_report.html").read_text(encoding="utf-8")
+    data_snip = json.loads((out_snip / "scan_facts.json").read_text(encoding="utf-8"))
+
+    assert "LOCAL-ONLY / MASKED SNIPPETS EMBEDDED" in html_snip
+    assert "badge-snippets-embedded" in html_snip
+    assert "LOCAL-ONLY / NO SOURCE SNIPPETS" not in html_snip
+    assert data_snip["tool"]["source_snippets_embedded"] is True
+    assert set(data_snip["file_hashes"].keys()) == {"Dockerfile", ".env", "customers/acme_migration.sql"}
+    # manifest_sha256 is identical whether --full-manifest is set or not
+    assert data_snip["repository"]["manifest_sha256"] == data_def["repository"]["manifest_sha256"]
+
+
+def test_r3_b4_output_dir_inside_repo_excluded_from_manifest(tmp_path: Path) -> None:
+    """B-4: Repeated scans writing --out <repo>/reports must produce identical manifest_sha256 and files_scanned."""
+    repo = tmp_path / "repo_with_reports"
+    repo.mkdir()
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+    out_dir = repo / "reports"
+
+    assert main(["scan", "--repo", str(repo), "--out", str(out_dir)]) == 0
+    d1 = json.loads((out_dir / "scan_facts.json").read_text(encoding="utf-8"))
+
+    assert main(["scan", "--repo", str(repo), "--out", str(out_dir)]) == 0
+    d2 = json.loads((out_dir / "scan_facts.json").read_text(encoding="utf-8"))
+
+    assert d1["repository"]["files_scanned"] == 1
+    assert d2["repository"]["files_scanned"] == 1
+    assert d1["repository"]["manifest_sha256"] == d2["repository"]["manifest_sha256"]
+
+
+def test_r3_r1_out_dir_only_excludes_tool_output_files_not_source_dir(tmp_path: Path) -> None:
+    """R-1: --out pointing to an existing source subdir or repo root excludes only tool output files, never source files."""
+    # Case 1: --out <repo>/sub where sub/keep.py already exists
+    repo_sub = tmp_path / "repo_sub"
+    (repo_sub / "sub").mkdir(parents=True)
+    (repo_sub / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (repo_sub / "sub" / "keep.py").write_text("y = 2\n", encoding="utf-8")
+    out_sub = repo_sub / "sub"
+
+    assert main(["scan", "--repo", str(repo_sub), "--out", str(out_sub)]) == 0
+    s1 = json.loads((out_sub / "scan_facts.json").read_text(encoding="utf-8"))
+    assert main(["scan", "--repo", str(repo_sub), "--out", str(out_sub)]) == 0
+    s2 = json.loads((out_sub / "scan_facts.json").read_text(encoding="utf-8"))
+
+    assert s1["repository"]["files_scanned"] == 2
+    assert s2["repository"]["files_scanned"] == 2
+    assert s1["repository"]["manifest_sha256"] == s2["repository"]["manifest_sha256"]
+
+    # Case 2: --out <repo> (directly at repository root)
+    repo_root = tmp_path / "repo_root"
+    repo_root.mkdir()
+    (repo_root / "app.py").write_text("z = 3\n", encoding="utf-8")
+
+    assert main(["scan", "--repo", str(repo_root), "--out", str(repo_root)]) == 0
+    r1 = json.loads((repo_root / "scan_facts.json").read_text(encoding="utf-8"))
+    assert main(["scan", "--repo", str(repo_root), "--out", str(repo_root)]) == 0
+    r2 = json.loads((repo_root / "scan_facts.json").read_text(encoding="utf-8"))
+
+    assert r1["repository"]["files_scanned"] == 1
+    assert r2["repository"]["files_scanned"] == 1
+    assert r1["repository"]["manifest_sha256"] == r2["repository"]["manifest_sha256"]
+
+
+def test_r3_b7_csp_hardening_and_pattern_css_classes(tmp_path: Path) -> None:
+    """B-7: Both generated reports and docs/index.html enforce base-uri/form-action 'none' and use status-pattern/progress-pattern."""
+    out_dir = tmp_path / "csp_out"
+    assert main(["scan", "--repo", str(FIXTURE_REPO), "--questions", str(FIXTURE_CSV), "--out", str(out_dir)]) == 0
+    report_html = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    portal_html = (Path(__file__).resolve().parent.parent / "docs" / "index.html").read_text(encoding="utf-8")
+
+    for doc_name, content in (("report", report_html), ("portal", portal_html)):
+        assert "Content-Security-Policy" in content, f"Missing CSP in {doc_name}"
+        assert "base-uri 'none'" in content, f"Missing base-uri 'none' in {doc_name}"
+        assert "form-action 'none'" in content, f"Missing form-action 'none' in {doc_name}"
+
+    assert "status-pattern" in report_html
+    assert "progress-pattern" in report_html
+    assert ("status-" + "verified") not in report_html
+    assert ("progress-" + "verified") not in report_html
+
+
+def test_r3_v1_cli_version_is_0_1_1() -> None:
+    """V-1: CLI --version reports aegis-prep 0.1.1."""
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "aegis_prep", "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.strip() == "aegis-prep 0.1.1"
+
+
+def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path) -> None:
+    """P-1: Verify setuptools>=77.0.3, MANIFEST.in pruning, scripts/check_dist.py validation, publish.yml hardening, and README links."""
+    import importlib.util
+    import io
+    import re
+    import tarfile
+    import tomllib
+    import zipfile
+
+    repo_root = Path(__file__).resolve().parent.parent
+
+    # 1. pyproject.toml build-system & project metadata
+    pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["build-system"]["requires"] == ["setuptools>=77.0.3"]
+    assert pyproject["project"]["name"] == "aegis-prep"
+    version = pyproject["project"]["version"]
+    assert version == "0.1.1"
+
+    # 2. MANIFEST.in prunes non-package directories
+    manifest_text = (repo_root / "MANIFEST.in").read_text(encoding="utf-8")
+    for pruned in ("tests", "fixtures", "docs", ".github", "_local_ops"):
+        assert f"prune {pruned}" in manifest_text
+
+    # 3. publish.yml workflow invariants (trigger, env, full 40-hex SHAs, tag check via env, check_dist)
+    publish_text = (repo_root / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+    assert "types: [published]" in publish_text
+    assert "name: pypi" in publish_text
+    assert "id-token: write" in publish_text
+    assert "RELEASE_TAG: ${{ github.event.release.tag_name }}" in publish_text
+    assert "scripts/check_dist.py" in publish_text
+    assert "uv run --with build python -m build" in publish_text
+    uses_refs = re.findall(r"uses:\s+([^\s#]+)", publish_text)
+    assert len(uses_refs) == 5
+    for ref in uses_refs:
+        assert re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$", ref), f"Unpinned action in publish.yml: {ref}"
+
+    # 4. README.md has PyPI notice and zero relative Markdown links
+    readme_text = (repo_root / "README.md").read_text(encoding="utf-8")
+    assert "The only official PyPI project is `aegis-prep` (https://pypi.org/project/aegis-prep/)." in readme_text
+    assert "not published on PyPI" not in readme_text
+    for link_target in re.findall(r"\]\(([^)]+)\)", readme_text):
+        assert link_target.startswith(("https://", "http://", "#")), f"Relative link in README.md: {link_target}"
+
+    # 5. scripts/check_dist.py unit validation (valid vs forbidden sdist/wheel)
+    spec = importlib.util.spec_from_file_location("check_dist", repo_root / "scripts" / "check_dist.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def _make_archives(dest: Path, sdist_files: list[str], wheel_files: list[str], ver: str = version) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(dest / f"aegis_prep-{ver}.tar.gz", "w:gz") as tf:
+            for rel in sdist_files:
+                payload = b"x\n"
+                ti = tarfile.TarInfo(name=f"aegis_prep-{ver}/{rel}")
+                ti.size = len(payload)
+                tf.addfile(ti, io.BytesIO(payload))
+        with zipfile.ZipFile(dest / f"aegis_prep-{ver}-py3-none-any.whl", "w") as zf:
+            for rel in wheel_files:
+                zf.writestr(rel, "x\n")
+
+    good_dir = tmp_path / "good_dist"
+    _make_archives(
+        good_dir,
+        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py"],
+        ["aegis_prep/__init__.py", f"aegis_prep-{version}.dist-info/METADATA"],
+    )
+    assert mod.verify_distributions(good_dir, repo_root / "pyproject.toml") == []
+
+    bad_sdist_dir = tmp_path / "bad_sdist"
+    _make_archives(
+        bad_sdist_dir,
+        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py", "tests/test_x.py"],
+        ["aegis_prep/__init__.py", f"aegis_prep-{version}.dist-info/METADATA"],
+    )
+    bad_sdist_errs = mod.verify_distributions(bad_sdist_dir, repo_root / "pyproject.toml")
+    assert any("tests" in e for e in bad_sdist_errs)
+
+    bad_wheel_dir = tmp_path / "bad_wheel"
+    _make_archives(
+        bad_wheel_dir,
+        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py"],
+        ["aegis_prep/__init__.py", f"aegis_prep-{version}.dist-info/METADATA", "fixtures/secret.py"],
+    )
+    bad_wheel_errs = mod.verify_distributions(bad_wheel_dir, repo_root / "pyproject.toml")
+    assert any("fixtures/secret.py" in e for e in bad_wheel_errs)
+
+    bad_ver_dir = tmp_path / "bad_ver"
+    _make_archives(
+        bad_ver_dir,
+        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py"],
+        ["aegis_prep/__init__.py", "aegis_prep-0.9.9.dist-info/METADATA"],
+        ver="0.9.9",
+    )
+    bad_ver_errs = mod.verify_distributions(bad_ver_dir, repo_root / "pyproject.toml")
+    assert len(bad_ver_errs) >= 2
+
+
+
+
+

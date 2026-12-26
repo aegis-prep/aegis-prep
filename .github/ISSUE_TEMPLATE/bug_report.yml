@@ -16,7 +16,7 @@ body:
       options:
         - Extractor (Python / TypeScript / Terraform / Dockerfile / Manifests)
         - Redactor (Secret masking false positive / false negative)
-        - Jidoka Matcher (VERIFIED / ANDON_STOP verdict logic)
+        - Jidoka Matcher (PATTERN_FOUND / ANDON_STOP verdict logic)
         - HTML Evidence Room Report / Print PDF / CSV Export
         - CLI / Packaging
     validations:
@@ -26,7 +26,7 @@ body:
     id: version
     attributes:
       label: Aegis-Prep Version & Environment
-      placeholder: "e.g., aegis-prep 0.1.0 | Python 3.12 | Ubuntu 24.04 / macOS 15"
+      placeholder: "e.g., aegis-prep 0.1.1 | Python 3.12 | Ubuntu 24.04 / macOS 15"
     validations:
       required: true
 
@@ -42,7 +42,7 @@ body:
         ```
         Command:
         ```bash
-        uv run python -m aegis_prep scan --repo ./repro --out ./dist --offline
+        uv run python -m aegis_prep scan --repo ./repro --out ./dist
         ```
     validations:
       required: true
