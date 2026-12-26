@@ -1272,6 +1272,742 @@ def test_r3_b3_unlisted_sdk_import_and_direct_llm_http_halt(tmp_path: Path) -> N
     assert "(known-SDK catalog only)" in by_fix["AP-03"].answer_draft
 
 
+def test_r4_s2_ap13_hsts_middleware_and_tls_blocking(tmp_path: Path) -> None:
+    """S-2: AP-13 requires real HSTS max-age>=1 or Starlette/FastAPI HTTPSRedirectMiddleware, and blocks on insecure TLS."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        scan = scan_repository(d)
+        by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+        return scan, by_id
+
+    # Repro 1-4: all must halt AP-13
+    _, b1 = _eval({"app/a.py": 'def f(resp):\n    resp.headers["Strict-Transport-Security"] = "max-age=0"\n'}, "hsts_zero")
+    assert b1["AP-13"].status == "ANDON_STOP"
+
+    _, b2 = _eval({"app/a.py": 'def f(resp):\n    resp.headers.pop("Strict-Transport-Security", None)\n'}, "hsts_pop")
+    assert b2["AP-13"].status == "ANDON_STOP"
+
+    _, b3 = _eval({"app/a.py": 'import logging\nlogging.warning("TODO: Strict-Transport-Security is not set yet")\n'}, "hsts_log")
+    assert b3["AP-13"].status == "ANDON_STOP"
+
+    _, b4 = _eval(
+        {"app/a.py": 'import requests\nHSTS = "Strict-Transport-Security"\nrequests.post("http://internal.example/api", verify=False)\n'},
+        "hsts_const_and_verify_false",
+    )
+    assert b4["AP-13"].status == "ANDON_STOP"
+
+    # Local fake HTTPSRedirectMiddleware must NOT match
+    _, b_local_mw = _eval(
+        {"app/a.py": "class HTTPSRedirectMiddleware:\n    pass\napp.add_middleware(HTTPSRedirectMiddleware)\n"},
+        "local_fake_mw",
+    )
+    assert b_local_mw["AP-13"].status == "ANDON_STOP"
+
+    # Good HSTS + verify=False / ssl.CERT_NONE must halt
+    _, b_mixed_tls = _eval(
+        {
+            "app/a.py": (
+                'import requests\n'
+                'def f(resp):\n'
+                '    resp.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"\n'
+                '    requests.get("https://example.org", verify=False)\n'
+            )
+        },
+        "good_hsts_plus_verify_false",
+    )
+    assert b_mixed_tls["AP-13"].status == "ANDON_STOP"
+
+    # Valid HSTS max-age >= 1 alone -> PATTERN_FOUND
+    _, b_ok = _eval(
+        {"app/a.py": 'def f(resp):\n    resp.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"\n'},
+        "hsts_ok",
+    )
+    assert b_ok["AP-13"].status == "PATTERN_FOUND"
+
+    # Good HTTPS listener + forwarding HTTP listener -> ANDON_STOP
+    _, b_http_fwd = _eval(
+        {
+            "main.tf": (
+                'resource "aws_lb_listener" "https" {\n'
+                '  protocol   = "HTTPS"\n'
+                '  ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06"\n'
+                "}\n"
+                'resource "aws_lb_listener" "http_fwd" {\n'
+                '  protocol = "HTTP"\n'
+                "  default_action {\n"
+                '    type = "forward"\n'
+                "  }\n"
+                "}\n"
+            )
+        },
+        "https_plus_http_forward",
+    )
+    assert b_http_fwd["AP-13"].status == "ANDON_STOP"
+
+
+def test_r4_s3_ap21_ap22_ap04_hardening(tmp_path: Path) -> None:
+    """S-3: AP-21 alias/const/dict/tuple/unresolved/auto_error, AP-22 RBAC resolution/prefix/trivial-body, AP-04 word-boundary & fallbacks."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        scan = scan_repository(d)
+        by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+        return scan, by_id
+
+    # --- AP-21 repros (all must halt) ---
+    _, b = _eval({"app.py": 'import jwt\nJWT_OPTIONS = {"verify_signature": False}\njwt.decode(t, options=JWT_OPTIONS)\n'}, "jwt_const_opts")
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    _, b = _eval({"app.py": "import jwt\njwt.decode(t, options=dict(verify_signature=False))\n"}, "jwt_dict_call")
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    _, b = _eval({"app.py": 'import jwt\njwt.decode(t, algorithms=("none",))\n'}, "jwt_tuple_none")
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    _, b = _eval({"app.py": "import jwt\ndef f(t, opts):\n    return jwt.decode(t, options=opts)\n"}, "jwt_unresolved_opts")
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    _, b = _eval({"app.py": "from jose import jwt\njwt.get_unverified_claims(t)\n"}, "jose_unverified")
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {"app.py": "from fastapi import Depends\nfrom fastapi.security import HTTPBearer\ndef route(c=Depends(HTTPBearer(auto_error=False))):\n    return None\n"},
+        "httpbearer_auto_error_false",
+    )
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {
+            "a.py": 'import jwt as pyjwt\npyjwt.decode(t, options={"verify_signature": False})\n',
+            "b.py": 'import jwt\njwt.decode(t, k, algorithms=["HS256"])\n',
+        },
+        "jwt_alias_mixed",
+    )
+    assert b["AP-21"].status == "ANDON_STOP"
+
+    # AP-21 control: normal jwt.decode -> PATTERN_FOUND
+    _, b = _eval({"app.py": 'import jwt\njwt.decode(t, k, algorithms=["HS256"])\n'}, "jwt_ok")
+    assert b["AP-21"].status == "PATTERN_FOUND"
+
+    # --- AP-22 repros (all must halt) ---
+    _, b = _eval({"app.py": "def handler():\n    disable_enforce_rbac()\n"}, "rbac_disable_undef")
+    assert b["AP-22"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {"app.py": "def enforce_rbac(u):\n    return True\ndef handler(u):\n    enforce_rbac(u)\n"},
+        "rbac_trivial_return_true",
+    )
+    assert b["AP-22"].status == "ANDON_STOP"
+
+    # --- AP-04 repros (all must halt) ---
+    _, b = _eval({"app.py": 'import os\nMAX_TOKENS = int(os.getenv("MAX_TOKENS", "1024"))\n'}, "env_max_tokens")
+    assert b["AP-04"].status == "ANDON_STOP"
+
+    _, b = _eval({"app.js": "// TODO: read from process.env.OPENAI_API_KEY one day\nconst x = 1;\n"}, "js_env_comment")
+    assert b["AP-04"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {"app.py": 'import os\nfrom openai import OpenAI\nOpenAI(api_key=os.getenv("OPENAI_API_KEY", "prod-fallback-9f8e7d6c5b4a39281706"))\n'},
+        "env_py_fallback_arg",
+    )
+    assert b["AP-04"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {"app.py": 'import os\nk = os.getenv("OPENAI_API_KEY") or "9f8e7d6c5b4a392817069f8e7d6c5b4a"\n'},
+        "env_py_fallback_or",
+    )
+    assert b["AP-04"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {"app.js": 'const k = process.env.OPENAI_API_KEY || "fallback-key-9f8e7d6c5b4a39281706";\n'},
+        "env_js_fallback_or",
+    )
+    assert b["AP-04"].status == "ANDON_STOP"
+
+
+def test_r4_s4_terraform_heredoc_interpolation_unclosed_and_tf_json(tmp_path: Path) -> None:
+    """S-4: Heredoc `/*`, `${...}` `/*`, brace inside string, unclosed `/*`, unquoted labels, and `.tf.json`."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        scan = scan_repository(d)
+        by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+        return scan, by_id
+
+    # 1. Heredoc containing `rm -rf /tmp/*` followed by open SSH SG and unencrypted DB
+    tf_heredoc = (
+        'resource "aws_security_group" "ok" {\n'
+        '  ingress {\n    from_port = 443\n    to_port = 443\n    protocol = "tcp"\n    cidr_blocks = ["10.0.0.0/8"]\n  }\n'
+        "}\n"
+        'resource "aws_instance" "app" {\n'
+        "  user_data = <<EOT\n"
+        "#!/bin/bash\n"
+        "rm -rf /tmp/*\n"
+        "EOT\n"
+        "}\n"
+        'resource "aws_security_group" "bad" {\n'
+        '  ingress {\n    from_port = 22\n    to_port = 22\n    protocol = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
+        "}\n"
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "b" {\n'
+        '  rule { apply_server_side_encryption_by_default { sse_algorithm = "aws:kms" } }\n'
+        "}\n"
+        'resource "aws_db_instance" "bad_db" {\n'
+        "  storage_encrypted = false\n"
+        "}\n"
+    )
+    _, b1 = _eval({"main.tf": tf_heredoc}, "tf_heredoc_star")
+    assert b1["AP-20"].status == "ANDON_STOP"
+    assert b1["AP-11"].status == "ANDON_STOP"
+
+    # 2. `${replace(var.path, "/*", "")}` followed by open SG
+    tf_interp = (
+        'resource "aws_security_group" "ok" {\n'
+        '  ingress {\n    from_port = 443\n    to_port = 443\n    protocol = "tcp"\n    cidr_blocks = ["10.0.0.0/8"]\n  }\n'
+        "}\n"
+        'locals { p = "${replace(var.path, "/*", "")}" }\n'
+        'resource "aws_security_group" "bad" {\n'
+        '  ingress {\n    from_port = 22\n    to_port = 22\n    protocol = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
+        "}\n"
+    )
+    _, b2 = _eval({"main.tf": tf_interp}, "tf_interp_star")
+    assert b2["AP-20"].status == "ANDON_STOP"
+
+    # 3. Brace inside quoted string (`description = "ssh } everywhere"`) inside ingress
+    tf_brace_str = (
+        'resource "aws_security_group" "bad_desc" {\n'
+        "  ingress {\n"
+        '    description = "ssh } everywhere"\n'
+        "    from_port = 22\n"
+        "    to_port = 22\n"
+        '    protocol = "tcp"\n'
+        '    cidr_blocks = ["0.0.0.0/0"]\n'
+        "  }\n"
+        "}\n"
+    )
+    _, b3 = _eval({"main.tf": tf_brace_str}, "tf_brace_in_str")
+    assert b3["AP-20"].status == "ANDON_STOP"
+
+    # 4. Unclosed `/*` halts IaC questions (D17)
+    tf_unclosed = (
+        'resource "aws_kms_key" "k" {\n  enable_key_rotation = true\n}\n'
+        "/* unclosed comment\n"
+    )
+    _, b4 = _eval({"main.tf": tf_unclosed}, "tf_unclosed_comment")
+    assert b4["AP-12"].status == "ANDON_STOP"
+
+    # 5. Unquoted resource labels `resource aws_security_group admin {`
+    tf_unquoted = (
+        "resource aws_security_group admin {\n"
+        '  ingress {\n    from_port = 22\n    to_port = 22\n    protocol = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
+        "}\n"
+        'resource "aws_security_group" "ok" {\n'
+        '  ingress {\n    from_port = 443\n    to_port = 443\n    protocol = "tcp"\n    cidr_blocks = ["10.0.0.0/8"]\n  }\n'
+        "}\n"
+    )
+    _, b5 = _eval({"main.tf": tf_unquoted}, "tf_unquoted_label")
+    assert b5["AP-20"].status == "ANDON_STOP"
+
+    # 6. `.tf.json` halts IaC questions
+    _, b6 = _eval(
+        {
+            "main.tf": 'resource "aws_kms_key" "k" {\n  enable_key_rotation = true\n}\n',
+            "override.tf.json": '{"resource": {}}',
+        },
+        "tf_json_unsupported",
+    )
+    assert b6["AP-12"].status == "ANDON_STOP"
+
+
+def test_r4_s5_iac_all_resources_principle_ap11_ap14_ap26(tmp_path: Path) -> None:
+    """S-5 / D15: Bad/unresolved/unmatched neighbor resources block AP-11, AP-14, AP-26; count=0 ignored."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(tf: str, name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        (d / "main.tf").write_text(tf, encoding="utf-8")
+        scan = scan_repository(d)
+        return scan, {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+
+    # AP-11 repros
+    _, b = _eval(
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "a" {\n'
+        '  rule { apply_server_side_encryption_by_default { sse_algorithm = "aws:kms" } }\n}\n'
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "b" {\n'
+        '  rule { apply_server_side_encryption_by_default { sse_algorithm = "AES256" } }\n}\n',
+        "s5_kms_and_aes256",
+    )
+    assert b["AP-11"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "a" {\n'
+        '  rule { apply_server_side_encryption_by_default { sse_algorithm = "aws:kms" } }\n}\n'
+        'resource "aws_ebs_volume" "v" {\n  encrypted = false\n}\n',
+        "s5_kms_and_ebs_unenc",
+    )
+    assert b["AP-11"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "a" {\n'
+        '  rule { apply_server_side_encryption_by_default { sse_algorithm = "AES256"\n kms_master_key_id = null } }\n}\n',
+        "s5_aes256_null_kms",
+    )
+    assert b["AP-11"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        'resource "aws_db_instance" "db" {\n  storage_encrypted = true\n  kms_key_id = ""\n}\n',
+        "s5_db_empty_kms",
+    )
+    assert b["AP-11"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        'resource "aws_db_instance" "db" {\n  storage_encrypted = var.encrypt\n  kms_key_id = aws_kms_key.k.arn\n  tags = { storage_encrypted = true }\n}\n',
+        "s5_db_var_and_tags",
+    )
+    assert b["AP-11"].status == "ANDON_STOP"
+
+    # AP-14 repro: 2 buckets, only 1 has public access block, other has public-read ACL
+    _, b = _eval(
+        'resource "aws_s3_bucket" "priv" { bucket = "priv" }\n'
+        'resource "aws_s3_bucket_public_access_block" "priv" {\n'
+        "  bucket = aws_s3_bucket.priv.id\n  block_public_acls = true\n  block_public_policy = true\n"
+        "  ignore_public_acls = true\n  restrict_public_buckets = true\n}\n"
+        'resource "aws_s3_bucket" "pub" { bucket = "pub" }\n'
+        'resource "aws_s3_bucket_acl" "pub" {\n  bucket = aws_s3_bucket.pub.id\n  acl = "public-read"\n}\n',
+        "s5_s3_mixed_public",
+    )
+    assert b["AP-14"].status == "ANDON_STOP"
+
+    # AP-26 repros: mixed backup_retention_period 7 + 0; mixed versioning Enabled + Suspended
+    _, b = _eval(
+        'resource "aws_db_instance" "dev" { storage_encrypted = true\n backup_retention_period = 7 }\n'
+        'resource "aws_db_instance" "prod" { storage_encrypted = true\n backup_retention_period = 0 }\n',
+        "s5_backup_7_and_0",
+    )
+    assert b["AP-26"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        'resource "aws_s3_bucket_versioning" "a" { versioning_configuration { status = "Enabled" } }\n'
+        'resource "aws_s3_bucket_versioning" "b" { versioning_configuration { status = "Suspended" } }\n',
+        "s5_ver_enabled_and_suspended",
+    )
+    assert b["AP-26"].status == "ANDON_STOP"
+
+    # count = 0 resource must NOT satisfy positive control
+    _, b = _eval('resource "aws_kms_key" "disabled" {\n  count = 0\n  enable_key_rotation = true\n}\n', "s5_count_zero")
+    assert b["AP-12"].status == "ANDON_STOP"
+
+
+def test_r4_a3_terraform_tls_kms_logs_and_sg_rules(tmp_path: Path) -> None:
+    """A-3: TLS allowlist, KMS top-level/rotation_period/external, quoted/var logs, repo-wide SG rules & ipaddress CIDR."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        scan = scan_repository(d)
+        return scan, {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+
+    # AP-13: TLS13-1-0 allows TLS 1.0 -> must halt
+    _, b = _eval(
+        {"main.tf": 'resource "aws_lb_listener" "l" {\n  protocol = "HTTPS"\n  ssl_policy = "ELBSecurityPolicy-TLS13-1-0-2021-06"\n}\n'},
+        "a3_tls13_1_0",
+    )
+    assert b["AP-13"].status == "ANDON_STOP"
+
+    # AP-12: description mentioning enable_key_rotation = true; 10-year rotation_period; external key
+    _, b = _eval(
+        {"main.tf": 'resource "aws_kms_key" "k" {\n  description = "TODO: set enable_key_rotation = true after migration"\n}\n'},
+        "a3_kms_desc",
+    )
+    assert b["AP-12"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {"main.tf": 'resource "google_kms_crypto_key" "k" {\n  rotation_period = "315360000s"\n}\n'},
+        "a3_gcp_kms_10y",
+    )
+    assert b["AP-12"].status == "ANDON_STOP"
+
+    # AP-25: 90-day + quoted "1" day; 90-day + var.short
+    _, b = _eval(
+        {
+            "main.tf": (
+                'resource "aws_cloudwatch_log_group" "a" { name = "/a"\n retention_in_days = 90 }\n'
+                'resource "aws_cloudwatch_log_group" "b" { name = "/b"\n retention_in_days = "1" }\n'
+            )
+        },
+        "a3_log_quoted_1",
+    )
+    assert b["AP-25"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {
+            "main.tf": (
+                'resource "aws_cloudwatch_log_group" "a" { name = "/a"\n retention_in_days = 90 }\n'
+                'resource "aws_cloudwatch_log_group" "b" { name = "/b"\n retention_in_days = var.short }\n'
+            )
+        },
+        "a3_log_var",
+    )
+    assert b["AP-25"].status == "ANDON_STOP"
+
+    # AP-20: cross-file aws_security_group_rule, aws_vpc_security_group_ingress_rule ip_protocol = -1,
+    # google_compute_firewall, and split-world CIDRs 0.0.0.0/1 + 128.0.0.0/1
+    good_sg = (
+        'resource "aws_security_group" "ok" {\n'
+        '  ingress {\n    from_port = 443\n    to_port = 443\n    protocol = "tcp"\n    cidr_blocks = ["10.0.0.0/8"]\n  }\n'
+        "}\n"
+    )
+    _, b = _eval(
+        {
+            "sg.tf": good_sg,
+            "rules.tf": 'resource "aws_security_group_rule" "r" {\n  type = "ingress"\n  from_port = var.ssh_port\n  to_port = 22\n  protocol = "tcp"\n  cidr_blocks = ["0.0.0.0/0"]\n}\n',
+        },
+        "a3_sg_cross_file_var",
+    )
+    assert b["AP-20"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {
+            "main.tf": good_sg
+            + 'resource "aws_vpc_security_group_ingress_rule" "r" {\n  cidr_ipv4 = "0.0.0.0/0"\n  ip_protocol = -1\n}\n'
+        },
+        "a3_sg_vpc_rule_minus1",
+    )
+    assert b["AP-20"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {
+            "main.tf": good_sg
+            + 'resource "google_compute_firewall" "f" {\n  allow { protocol = "tcp"\n ports = ["22"] }\n  source_ranges = ["0.0.0.0/0"]\n}\n'
+        },
+        "a3_gcp_firewall",
+    )
+    assert b["AP-20"].status == "ANDON_STOP"
+
+    _, b = _eval(
+        {
+            "main.tf": (
+                'resource "aws_security_group" "split" {\n'
+                '  ingress {\n    from_port = 22\n    to_port = 22\n    protocol = "tcp"\n    cidr_blocks = ["0.0.0.0/1", "128.0.0.0/1"]\n  }\n'
+                "}\n"
+            )
+        },
+        "a3_sg_split_world_cidr",
+    )
+    assert b["AP-20"].status == "ANDON_STOP"
+
+
+def test_r4_s6_non_prod_paths_and_parse_failed_blocks_python_questions(tmp_path: Path) -> None:
+    """S-6: Expanded non-prod dirs/files never earn AP-21; scripts/ remains prod; syntax error blocks AP-02/03/04/07/08/21/22."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    jwt_code = 'import jwt\ndef verify(t, k):\n    return jwt.decode(t, k, algorithms=["HS256"])\n'
+    non_prod_paths = [
+        "app/tests.py",
+        "spec/a.py",
+        "testing/a.py",
+        "demo/a.py",
+        "vendor/lib/a.py",
+        "third_party/x/a.py",
+        "lib/python3.12/site-packages/x/a.py",
+        "notebooks/a.py",
+        "playground/a.py",
+        ".venv312/lib/a.py",
+    ]
+    for i, rel in enumerate(non_prod_paths):
+        d = tmp_path / f"np_{i}"
+        p = d / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(jwt_code, encoding="utf-8")
+        by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d), offline=True)}
+        assert by_id["AP-21"].status == "ANDON_STOP", f"{rel} should be non-production"
+
+    # scripts/ remains production
+    d_scripts = tmp_path / "prod_scripts"
+    (d_scripts / "scripts").mkdir(parents=True)
+    (d_scripts / "scripts" / "a.py").write_text(jwt_code, encoding="utf-8")
+    by_s = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_scripts), offline=True)}
+    assert by_s["AP-21"].status == "PATTERN_FOUND"
+
+    # Python syntax error in one file blocks AP-02 even when another file uses Bedrock
+    d_syn = tmp_path / "py_parse_fail"
+    d_syn.mkdir()
+    (d_syn / "bedrock.py").write_text('import boto3\nc = boto3.client("bedrock-runtime")\n', encoding="utf-8")
+    (d_syn / "broken.py").write_text("def broken(:\n    from openai import OpenAI\n    OpenAI()\n", encoding="utf-8")
+    by_syn = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_syn), offline=True)}
+    assert by_syn["AP-02"].status == "ANDON_STOP"
+
+
+def test_r4_a1_mcp_tool_counting_ts_python_json(tmp_path: Path) -> None:
+    """A-1: TS tools array counting, type-only files ignored, Python bare @mcp.tool/add_tool/aliased Tool, boolean-only annotations."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        scan = scan_repository(d)
+        return scan, {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+
+    # 1. TS ListToolsRequestSchema with 4 tools, only 1 has schema & annotations -> AP-07 & AP-08 halt
+    ts_partial_arr = (
+        'import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";\n'
+        "server.setRequestHandler(ListToolsRequestSchema, async () => ({\n"
+        "  tools: [\n"
+        '    { name: "t1", inputSchema: { type: "object", properties: { q: { type: "string" } } }, annotations: { readOnlyHint: true } },\n'
+        '    { name: "t2" },\n'
+        '    { name: "t3" },\n'
+        '    { name: "t4" },\n'
+        "  ],\n"
+        "}));\n"
+    )
+    _, b1 = _eval({"src/index.ts": ts_partial_arr}, "a1_ts_partial_arr")
+    assert b1["AP-07"].status == "ANDON_STOP"
+    assert b1["AP-08"].status == "ANDON_STOP"
+
+    # 1b. Control: all 4 tools in array have schema & boolean annotations -> 4 of 4 PATTERN_FOUND
+    ts_full_arr = (
+        'import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";\n'
+        "server.setRequestHandler(ListToolsRequestSchema, async () => ({\n"
+        "  tools: [\n"
+        '    { name: "t1", inputSchema: { type: "object", properties: { a: { type: "string" } } }, annotations: { readOnlyHint: true } },\n'
+        '    { name: "t2", inputSchema: { type: "object", properties: { b: { type: "string" } } }, annotations: { readOnlyHint: true } },\n'
+        '    { name: "t3", inputSchema: { type: "object", properties: { c: { type: "string" } } }, annotations: { destructiveHint: false } },\n'
+        '    { name: "t4", inputSchema: { type: "object", properties: { d: { type: "string" } } }, annotations: { readOnlyHint: false } },\n'
+        "  ],\n"
+        "}));\n"
+    )
+    _, b1_ok = _eval({"src/index.ts": ts_full_arr}, "a1_ts_full_arr")
+    assert b1_ok["AP-07"].status == "PATTERN_FOUND"
+    assert "4 of 4" in b1_ok["AP-07"].answer_draft
+    assert b1_ok["AP-08"].status == "PATTERN_FOUND"
+    assert "4 of 4" in b1_ok["AP-08"].answer_draft
+
+    # 2. TS type-only file -> AP-07 halts
+    _, b2 = _eval(
+        {
+            "src/types.ts": (
+                'import type { Tool } from "@modelcontextprotocol/sdk/types.js";\n'
+                'export interface ToolDef { inputSchema: Tool["inputSchema"]; }\n'
+            )
+        },
+        "a1_ts_type_only",
+    )
+    assert b2["AP-07"].status == "ANDON_STOP"
+
+    # 3. Python bare @mcp.tool (no parens) alongside annotated @mcp.tool(...) -> AP-08 halts
+    py_bare = (
+        "from mcp.server.fastmcp import FastMCP\n"
+        "from mcp.types import ToolAnnotations\n"
+        "mcp = FastMCP('demo')\n"
+        "@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))\n"
+        "def t1(): return 1\n"
+        "@mcp.tool\n"
+        "def t2(): return 2\n"
+        "@mcp.tool\n"
+        "def t3(): return 3\n"
+    )
+    _, b3 = _eval({"server.py": py_bare}, "a1_py_bare_dec")
+    assert b3["AP-08"].status == "ANDON_STOP"
+
+    # 4. JSON non-boolean annotations ("maybe" / "sometimes") -> AP-08 halts
+    _, b4 = _eval(
+        {"mcp.json": '{"tools": [{"name": "x", "annotations": {"readOnlyHint": "maybe", "destructiveHint": "sometimes"}}]}'},
+        "a1_json_non_bool",
+    )
+    assert b4["AP-08"].status == "ANDON_STOP"
+
+
+def test_r4_a2_ap02_import_based_commercial_llm_and_code_only_positive(tmp_path: Path) -> None:
+    """A-2: Commercial LLM imports halt AP-02 (except AzureOpenAI-only from openai); string/if False AzureOpenAI must not match."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        return {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d), offline=True)}
+
+    bedrock = 'import boto3\nclient = boto3.client("bedrock-runtime")\n'
+    for idx, extra in enumerate(
+        (
+            "import openai as oai\noai.OpenAI()\n",
+            "from openai import OpenAI as LLM\nLLM()\n",
+            "import anthropic\nanthropic.Client()\n",
+            "from litellm import completion\ncompletion(model='gpt-4', messages=[])\n",
+        )
+    ):
+        b = _eval({"app/llm.py": bedrock, "app/other.py": extra}, f"a2_mixed_{idx}")
+        assert b["AP-02"].status == "ANDON_STOP", f"case {idx} should halt AP-02"
+
+    # String literal mentioning new AzureOpenAI() in TS -> must NOT match
+    b_str = _eval({"app.ts": 'export const help = "In future we may call new AzureOpenAI() instead";\n'}, "a2_ts_str")
+    assert b_str["AP-02"].status == "ANDON_STOP"
+
+    # Python `if False:` AzureOpenAI() -> must NOT match
+    b_dead = _eval({"app.py": "from openai import AzureOpenAI\nif False:\n    AzureOpenAI()\n"}, "a2_if_false")
+    assert b_dead["AP-02"].status == "ANDON_STOP"
+
+    # Control: AzureOpenAI-only import from openai -> PATTERN_FOUND
+    b_az = _eval(
+        {"app.py": "from openai import AzureOpenAI\nc = AzureOpenAI(azure_endpoint='https://x.openai.azure.com', api_version='2024-02-01', api_key='k')\n"},
+        "a2_azure_only",
+    )
+    assert b_az["AP-02"].status == "PATTERN_FOUND"
+
+
+def test_r4_a4_dockerfile_tabs_continuations_heredoc_uid_from_arg_names(tmp_path: Path) -> None:
+    """A-4: COPY --from external image, ARG tag resolution, 64-hex sha256, USER tab/0000:0, Containerfile & Dockerfile-prod."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        return {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d), offline=True)}
+
+    # 1. COPY --from external :latest image -> AP-18 halts
+    b = _eval({"Dockerfile": "FROM python:3.12.4-slim\nCOPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/\nUSER app\n"}, "a4_copy_from_latest")
+    assert b["AP-18"].status == "ANDON_STOP"
+
+    # 2. ARG PY3_TAG=latest + FROM python:${PY3_TAG} -> AP-18 halts
+    b = _eval({"Dockerfile": "ARG PY3_TAG=latest\nFROM python:${PY3_TAG}\nUSER app\n"}, "a4_arg_latest")
+    assert b["AP-18"].status == "ANDON_STOP"
+
+    # 3. Short invalid digest @sha256:abc -> AP-18 halts
+    b = _eval({"Dockerfile": "FROM python:latest@sha256:abc\nUSER app\n"}, "a4_bad_sha256")
+    assert b["AP-18"].status == "ANDON_STOP"
+
+    # 4. USER<tab>root and USER 0000:0 -> AP-17 halts
+    b = _eval({"Dockerfile": "FROM python:3.12.4-slim\nUSER app\nUSER\troot\n"}, "a4_user_tab_root")
+    assert b["AP-17"].status == "ANDON_STOP"
+
+    b = _eval({"Dockerfile": "FROM python:3.12.4-slim\nUSER 0000:0\n"}, "a4_user_0000")
+    assert b["AP-17"].status == "ANDON_STOP"
+
+    # 5. Good Dockerfile + bad Containerfile / Dockerfile-prod -> both AP-17 & AP-18 halt
+    for extra_name in ("Containerfile", "Dockerfile-prod"):
+        b = _eval(
+            {
+                "Dockerfile": "FROM python:3.12.4-slim\nUSER app\n",
+                extra_name: "FROM python:latest\nUSER root\n",
+            },
+            f"a4_extra_{extra_name}",
+        )
+        assert b["AP-17"].status == "ANDON_STOP"
+        assert b["AP-18"].status == "ANDON_STOP"
+
+
+def test_r4b_1_sandbox_is_production_and_poc_is_non_prod(tmp_path: Path) -> None:
+    """R4-1: sandbox/ is treated as production code; poc/ remains non-production."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    d_sb = tmp_path / "sandbox_prod"
+    (d_sb / "src" / "agents" / "sandbox").mkdir(parents=True)
+    (d_sb / "src" / "agents" / "sandbox" / "a.py").write_text(
+        'import jwt\ndef verify(t, k):\n    return jwt.decode(t, k, algorithms=["HS256"])\n',
+        encoding="utf-8",
+    )
+    by_sb = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_sb), offline=True)}
+    assert by_sb["AP-21"].status == "PATTERN_FOUND"
+
+    d_poc = tmp_path / "poc_non_prod"
+    (d_poc / "app" / "poc").mkdir(parents=True)
+    (d_poc / "app" / "poc" / "a.py").write_text(
+        'import jwt\ndef verify(t, k):\n    return jwt.decode(t, k, algorithms=["HS256"])\n',
+        encoding="utf-8",
+    )
+    by_poc = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_poc), offline=True)}
+    assert by_poc["AP-21"].status == "ANDON_STOP"
+
+
+def test_r4b_3_commercial_llm_imports_deduped_per_file_and_package(tmp_path: Path) -> None:
+    """R4-3: Multiple imports from the same commercial LLM SDK in one file emit 1 fact with line count."""
+    d = tmp_path / "r4b3_dedup"
+    d.mkdir()
+    (d / "app.py").write_text(
+        "from openai import OpenAI\n"
+        "from openai.types import ChatCompletion\n"
+        "import openai\n",
+        encoding="utf-8",
+    )
+    scan = scan_repository(d)
+    comm_import_facts = [
+        f
+        for f in scan.facts
+        if "llm_direct_commercial_client" in f.control_tags and f.metadata.get("import_based") is True
+    ]
+    assert len(comm_import_facts) == 1
+    assert comm_import_facts[0].line_start == 1
+    assert comm_import_facts[0].metadata.get("import_line_count") == 3
+
+
+def test_r4b_4_non_prod_tls_verify_false_does_not_block_ap13(tmp_path: Path) -> None:
+    """R4-4: verify=False in tests/ does not block AP-13 when production sets HSTS; verify=False in app/ does block."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    d_ok = tmp_path / "r4b4_test_verify_false"
+    (d_ok / "app").mkdir(parents=True)
+    (d_ok / "tests").mkdir(parents=True)
+    (d_ok / "app" / "main.py").write_text(
+        'def add_hsts(resp):\n    resp.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"\n',
+        encoding="utf-8",
+    )
+    (d_ok / "tests" / "test_x.py").write_text(
+        'import requests\ndef test_local():\n    requests.get("https://localhost:8443", verify=False)\n',
+        encoding="utf-8",
+    )
+    by_ok = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_ok), offline=True)}
+    assert by_ok["AP-13"].status == "PATTERN_FOUND"
+
+    d_bad = tmp_path / "r4b4_prod_verify_false"
+    (d_bad / "app").mkdir(parents=True)
+    (d_bad / "app" / "main.py").write_text(
+        'def add_hsts(resp):\n    resp.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"\n',
+        encoding="utf-8",
+    )
+    (d_bad / "app" / "client.py").write_text(
+        'import requests\ndef call_api():\n    requests.get("https://internal.example:8443", verify=False)\n',
+        encoding="utf-8",
+    )
+    by_bad = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_bad), offline=True)}
+    assert by_bad["AP-13"].status == "ANDON_STOP"
+
+
+
 
 
 

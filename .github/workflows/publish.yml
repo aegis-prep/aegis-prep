@@ -18,11 +18,22 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify release commit is an ancestor of origin/main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Set up uv and Python
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           python-version: "3.12"
+          enable-cache: false
+
+      - name: Sync locked environment and run pytest suite
+        run: |
+          uv sync --locked
+          uv run pytest -v
 
       - name: Verify release tag matches pyproject.toml version
         env:
@@ -41,10 +52,10 @@ jobs:
           PY
 
       - name: Build sdist and wheel
-        run: uv run --with build python -m build
+        run: uv run --with build==1.6.1 python -m build
 
       - name: Check distribution metadata with twine
-        run: uv run --with twine twine check dist/*
+        run: uv run --with twine==7.0.0 twine check dist/*
 
       - name: Verify sdist and wheel contents
         run: uv run python scripts/check_dist.py

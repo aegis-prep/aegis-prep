@@ -120,8 +120,8 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: |
           rm -rf ./dist_pkg /tmp/aegis_pkg_env
-          uv run --with build python -m build --outdir ./dist_pkg
-          uv run --with twine twine check ./dist_pkg/*
+          uv run --with build==1.6.1 python -m build --outdir ./dist_pkg
+          uv run --with twine==7.0.0 twine check ./dist_pkg/*
           uv run python scripts/check_dist.py --dist-dir ./dist_pkg
           uv venv /tmp/aegis_pkg_env
           uv pip install --python /tmp/aegis_pkg_env/bin/python --no-deps ./dist_pkg/*.whl

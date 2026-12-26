@@ -13,7 +13,7 @@ import tomllib
 import zipfile
 
 FORBIDDEN_SDIST_DIRS = frozenset({"tests", "fixtures", "docs", ".github", "_local_ops", "scripts"})
-REQUIRED_SDIST_FILES = ("pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py")
+REQUIRED_SDIST_FILES = ("pyproject.toml", "README.md", "KNOWN_LIMITATIONS.md", "LICENSE", "aegis_prep/__init__.py")
 
 
 def _load_project_meta(pyproject_path: pathlib.Path) -> tuple[str, str]:

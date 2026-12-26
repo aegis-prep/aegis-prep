@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aegis-prep"
-version = "0.1.1"
+version = "0.1.2"
 description = "Local-first, offline CLI that maps static code/IaC patterns to a security-questionnaire starter baseline, with Jidoka Andon-Stop for everything it cannot match."
 readme = "README.md"
 requires-python = ">=3.11"

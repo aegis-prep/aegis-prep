@@ -118,10 +118,10 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="LLM_ENTERPRISE_ENDPOINT",
         topic="Detected Cloud AI / LLM SDKs",
         required_any_tags=("enterprise_ai_endpoint",),
-        blocking_tags=("llm_direct_commercial_client", "direct_llm_http_endpoint"),
+        blocking_tags=("llm_direct_commercial_client", "direct_llm_http_endpoint", "python_parse_failed"),
         verified_intro="Cloud AI SDK client patterns were detected in application code (confirm runtime routing and account policies separately).",
         andon_missing_reason="No cloud AI SDK configuration (AWS Bedrock, Google Vertex AI, or Azure OpenAI) was detected in the repository.",
-        andon_blocked_reason="Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints.",
+        andon_blocked_reason="Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation.",
         checklist=(
             "Review the list of detected LLM SDKs and direct HTTP endpoints below and confirm which endpoints carry production customer data.",
             "Verify contractual data-handling terms for every active LLM provider endpoint.",
@@ -131,7 +131,7 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="SUBPROCESSOR_INVENTORY",
         topic="Detected third-party SDKs (known-SDK catalog only)",
         required_any_tags=("subprocessors_inventory",),
-        blocking_tags=("sdk_imported_not_in_manifest",),
+        blocking_tags=("sdk_imported_not_in_manifest", "python_parse_failed"),
         verified_intro="Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only).",
         andon_missing_reason="No supported dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`) with identifiable third-party SDKs were found.",
         andon_blocked_reason="One or more cataloged third-party SDKs are imported in production code but missing from scanned dependency manifests (inventory incomplete).",
@@ -144,21 +144,27 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="SECRET_HYGIENE",
         topic="Secret Management & Zero Hardcoded Credentials",
         required_any_tags=("secret_management_env_only", "secret_manager_used"),
-        blocking_tags=("hardcoded_secret_detected",),
+        blocking_tags=(
+            "hardcoded_secret_detected",
+            "env_secret_literal_fallback",
+            "scan_coverage_incomplete_for_secrets",
+            "python_parse_failed",
+        ),
         verified_intro="Environment/secrets-manager lookup patterns were detected with no matching hardcoded credential patterns in the scanned files.",
         andon_missing_reason="Could not detect environment-based or secrets-manager credential loading across the repository.",
-        andon_blocked_reason="Hardcoded credential/API key pattern(s) were detected in the repository and automatically redacted. Halted by Jidoka Andon Stop.",
+        andon_blocked_reason="Secret hygiene verification halted due to a blocking finding.",
         checklist=(
-            "Immediately rotate any exposed credentials detected in source code and purge them from Git history.",
-            "Replace literal secrets with runtime environment variables or cloud Secrets Manager lookups.",
+            "Load all API keys and credentials from runtime environment variables or a managed secrets store (e.g., AWS Secrets Manager, Vault).",
         ),
     ),
     _RubricRule(
         rule_id="MCP_INPUT_SCHEMA",
         topic="MCP / Agent Tool Input Schema Boundaries",
         required_any_tags=("mcp_input_schema",),
+        blocking_tags=("mcp_tool_count_unresolved", "python_parse_failed"),
         verified_intro="Non-empty `inputSchema` declarations were detected on all scanned MCP / agent tool definitions.",
         andon_missing_reason="No MCP or agent tool definitions with explicit `inputSchema` validation were found in the codebase.",
+        andon_blocked_reason="MCP tool count could not be fully resolved statically (dynamic spread/variable array) or Python AST parsing failed.",
         checklist=(
             "Define JSON Schema (`inputSchema`) validation for every agent/MCP tool exposed to LLMs.",
         ),
@@ -167,8 +173,10 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="MCP_TOOL_ANNOTATIONS",
         topic="MCP Tool Boundary Annotations (readOnlyHint / destructiveHint)",
         required_any_tags=("mcp_tool_annotations", "mcp_readonly_boundary"),
+        blocking_tags=("mcp_tool_count_unresolved", "python_parse_failed"),
         verified_intro="`readOnlyHint` and/or `destructiveHint` metadata properties were detected on all scanned MCP / agent tool definitions.",
         andon_missing_reason="No MCP tool boundary annotations (`readOnlyHint` / `destructiveHint`) were detected in the repository.",
+        andon_blocked_reason="MCP tool count could not be fully resolved statically (dynamic spread/variable array) or Python AST parsing failed.",
         checklist=(
             "Add `readOnlyHint` and `destructiveHint` annotations to all MCP tools.",
             "Ensure destructive tools require explicit confirmation gates.",
@@ -206,22 +214,30 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="ENCRYPTION_AT_REST_KMS",
         topic="Encryption at Rest (KMS-Managed Keys in IaC)",
         required_any_tags=("s3_encryption_kms", "db_encryption_kms"),
-        blocking_tags=("db_unencrypted_at_rest",),
-        verified_intro="KMS-backed storage and/or database encryption-at-rest patterns were detected in Terraform resource definitions.",
+        blocking_tags=(
+            "db_unencrypted_at_rest",
+            "storage_unencrypted_at_rest",
+            "s3_encryption_aes256_no_kms",
+            "db_encryption_no_kms",
+            "encryption_at_rest_unresolved",
+            "terraform_parse_incomplete",
+            "terraform_json_unsupported",
+        ),
+        verified_intro="KMS-backed storage and/or database encryption-at-rest patterns were detected across all checked Terraform resource definitions.",
         andon_missing_reason="No KMS-backed S3 (`aws:kms` / `kms_master_key_id`) or managed database encryption (`storage_encrypted = true` with KMS key reference) was found in Terraform.",
-        andon_blocked_reason="One or more managed database resources in Terraform do not explicitly set `storage_encrypted = true`.",
+        andon_blocked_reason="One or more storage/database resources in Terraform lack KMS encryption, disable encryption, use non-literal settings, or could not be fully parsed.",
         checklist=(
-            "Configure `sse_algorithm = \"aws:kms\"` (or `aws:kms:dsse`) with KMS keys on S3 buckets and set `storage_encrypted = true` with a KMS key reference on every managed database resource.",
+            "Configure `sse_algorithm = \"aws:kms\"` (or `aws:kms:dsse`) with KMS keys on S3 buckets and set `storage_encrypted = true` with a non-empty KMS key reference on every managed database resource.",
         ),
     ),
     _RubricRule(
         rule_id="KMS_KEY_ROTATION",
         topic="Automatic KMS Cryptographic Key Rotation",
         required_any_tags=("kms_key_rotation",),
-        blocking_tags=("kms_key_rotation_disabled",),
-        verified_intro="`enable_key_rotation = true` (or `rotation_period`) was detected on all scanned KMS key resources in IaC.",
+        blocking_tags=("kms_key_rotation_disabled", "terraform_parse_incomplete", "terraform_json_unsupported"),
+        verified_intro="`enable_key_rotation = true` (or annual `rotation_period`) was detected on all scanned KMS key resources in IaC.",
         andon_missing_reason="No automatic KMS key rotation configuration (`enable_key_rotation = true`) was found in IaC files.",
-        andon_blocked_reason="One or more KMS key resources in IaC do not set `enable_key_rotation = true` (partial coverage halts).",
+        andon_blocked_reason="One or more KMS key resources in IaC do not set annual automatic rotation, or Terraform parsing was incomplete.",
         checklist=(
             "Enable `enable_key_rotation = true` on all customer-managed KMS keys in Terraform.",
         ),
@@ -230,8 +246,16 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="ENCRYPTION_IN_TRANSIT_TLS",
         topic="Encryption in Transit (TLS 1.2+ / HTTPS)",
         required_any_tags=("encryption_in_transit", "tls_enforced"),
+        blocking_tags=(
+            "tls_verification_disabled",
+            "plaintext_listener",
+            "tls_policy_legacy",
+            "terraform_parse_incomplete",
+            "terraform_json_unsupported",
+        ),
         verified_intro="TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code.",
         andon_missing_reason="No explicit TLS 1.2+/1.3 policy or HTTPS enforcement configuration was detected in the repository.",
+        andon_blocked_reason="Insecure TLS setting (`verify=False` / `CERT_NONE` / legacy TLS), plaintext HTTP listener without redirect, or incomplete Terraform parsing blocked verification.",
         checklist=(
             "Enforce TLS 1.2+ / TLS 1.3 security policies on load balancers and HSTS/HTTPS middleware in application code.",
         ),
@@ -240,12 +264,18 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="PUBLIC_STORAGE_BLOCK",
         topic="Cloud Storage Public Access Block",
         required_any_tags=("public_access_blocked",),
-        blocking_tags=("public_access_partial",),
-        verified_intro="All four `aws_s3_bucket_public_access_block` flags were detected as `true` in Terraform resource definitions.",
+        blocking_tags=(
+            "public_access_partial",
+            "public_access_bucket_uncovered",
+            "s3_public_acl",
+            "terraform_parse_incomplete",
+            "terraform_json_unsupported",
+        ),
+        verified_intro="All four `aws_s3_bucket_public_access_block` flags were detected as `true` for all checked S3 buckets in Terraform.",
         andon_missing_reason="No complete S3 Public Access Block configuration was detected in IaC files.",
-        andon_blocked_reason="Only partial S3 Public Access Block settings were found; all 4 flags must be enabled.",
+        andon_blocked_reason="Public S3 ACL, partial Public Access Block, uncovered S3 bucket, or incomplete Terraform parsing blocked verification.",
         checklist=(
-            "Enable all four `aws_s3_bucket_public_access_block` flags (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`).",
+            "Enable all four `aws_s3_bucket_public_access_block` flags (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`) for every bucket or at the account level.",
         ),
     ),
     _RubricRule(
@@ -264,10 +294,10 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="CONTAINER_PINNED_IMAGE",
         topic="Pinned Container Base Images",
         required_any_tags=("container_image_pinned",),
-        blocking_tags=("container_image_unpinned",),
-        verified_intro="Explicit version tags (mutable) or `@sha256:` digests were detected on all scanned Dockerfile `FROM` directives.",
+        blocking_tags=("container_image_unpinned", "container_image_unresolved"),
+        verified_intro="Explicit version tags (mutable) or `@sha256:` digests were detected on all scanned Dockerfile `FROM` / external `--from=` references.",
         andon_missing_reason="No Dockerfile base image pinning evidence was found.",
-        andon_blocked_reason="One or more Dockerfile `FROM` directives reference floating `:latest`, a flavor-only tag, or omit a version tag/digest.",
+        andon_blocked_reason="One or more Dockerfile image references use `:latest`, a flavor-only tag, an invalid digest, an unresolved `ARG` variable, or omit a version tag/digest.",
         checklist=(
             "Pin all Dockerfile `FROM` base images to exact version tags and/or `@sha256:` digests (prefer `@sha256:` digests for immutability).",
         ),
@@ -280,22 +310,25 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
             "unrestricted_admin_ingress",
             "security_group_unresolved_ingress",
             "unrestricted_non_web_ingress",
+            "network_rule_unsupported_type",
+            "terraform_parse_incomplete",
+            "terraform_json_unsupported",
         ),
-        verified_intro="Checked literal inline Terraform security group ingress blocks show no `0.0.0.0/0` or `::/0` exposure on ports other than 80/443.",
-        andon_missing_reason="No Terraform security group definitions with literal inline ingress blocks were found.",
-        andon_blocked_reason="Security group exposes admin/DB or non-web ports to `0.0.0.0/0` / `::/0`, or contains unresolved dynamic/variable ingress rules.",
+        verified_intro="Checked literal inline Terraform security group ingress blocks show no open-world CIDR exposure on ports other than 80/443.",
+        andon_missing_reason="No Terraform security group definitions with literal inline ingress blocks were found (or standalone rules/modules are present).",
+        andon_blocked_reason="Security group exposes admin/DB or non-web ports to open-world CIDRs, contains unresolved/unsupported firewall rules, or Terraform parsing was incomplete.",
         checklist=(
-            "Restrict SSH/database and non-web ingress CIDR ranges to private VPC subnets or bastion/SSM access, and review dynamic/variable-driven ingress blocks manually.",
+            "Restrict SSH/database and non-web ingress CIDR ranges to private VPC subnets or bastion/SSM access, and review dynamic/variable-driven or non-AWS firewall rules manually.",
         ),
     ),
     _RubricRule(
         rule_id="AUTH_JWT_OAUTH",
         topic="API Authentication (JWT / OAuth2)",
         required_any_tags=("auth_jwt_oauth",),
-        blocking_tags=("insecure_jwt_verification",),
+        blocking_tags=("insecure_jwt_verification", "jwt_verification_unresolved", "python_parse_failed"),
         verified_intro="Token-based authentication patterns (JWT decoding or referenced OAuth2/HTTPBearer schemes) were detected in application code.",
         andon_missing_reason="No JWT or OAuth2 authentication enforcement was detected in application source files.",
-        andon_blocked_reason="Insecure JWT decoding (`verify_signature=False`, `verify=False`, or `alg=none`) was detected in code, blocking authentication verification.",
+        andon_blocked_reason="Insecure or unresolved JWT verification options/algorithms (or Python AST parse failures) blocked authentication verification.",
         checklist=(
             "Enforce cryptographic signature verification and explicit non-`none` algorithms on all JWT decode paths.",
             "Implement JWT/OAuth2 verification middleware on all protected API routes.",
@@ -305,8 +338,10 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="RBAC_ENFORCED",
         topic="Role-Based Access Control (RBAC)",
         required_any_tags=("rbac_enforced",),
+        blocking_tags=("python_parse_failed",),
         verified_intro="Applied Role-Based Access Control (RBAC) guard patterns were detected in application code.",
         andon_missing_reason="No explicit RBAC guard or role enforcement pattern was detected in application source code.",
+        andon_blocked_reason="Python AST parse failure prevented complete RBAC verification.",
         checklist=(
             "Document and enforce RBAC role checks across privileged API endpoints.",
         ),
@@ -315,10 +350,15 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="AUDIT_LOGGING_RETENTION",
         topic="Log Group Retention Policy (IaC)",
         required_any_tags=("log_retention_configured",),
-        blocking_tags=("log_retention_too_short",),
-        verified_intro="Log group retention (>= 30 days) patterns were detected in IaC.",
+        blocking_tags=(
+            "log_retention_too_short",
+            "log_retention_unresolved",
+            "terraform_parse_incomplete",
+            "terraform_json_unsupported",
+        ),
+        verified_intro="Log group retention (>= 30 days) patterns were detected across all checked IaC log groups.",
         andon_missing_reason="No explicit IaC log group retention policy (`retention_in_days >= 30`) was detected in the repository.",
-        andon_blocked_reason="One or more IaC log groups specify `retention_in_days` below the 30-day minimum threshold.",
+        andon_blocked_reason="One or more IaC log groups specify `retention_in_days` below 30 days, use non-literal retention values, or Terraform parsing was incomplete.",
         checklist=(
             "Configure explicit CloudWatch / SIEM log retention periods (>= 30 days; e.g., 90–365 days) in IaC and verify what events are logged.",
         ),
@@ -327,10 +367,18 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
         rule_id="AUTOMATED_BACKUPS",
         topic="Automated Backups & Object Versioning",
         required_any_tags=("backup_configured", "versioning_enabled"),
-        verified_intro="Database `backup_retention_period` and/or S3 object versioning patterns were detected in IaC.",
+        blocking_tags=(
+            "backup_disabled",
+            "versioning_disabled",
+            "backup_unresolved",
+            "terraform_parse_incomplete",
+            "terraform_json_unsupported",
+        ),
+        verified_intro="Database `backup_retention_period > 0` and/or `Enabled` S3 object versioning patterns were detected across all checked IaC resources.",
         andon_missing_reason="No automated backup retention or storage versioning configuration was found in IaC files.",
+        andon_blocked_reason="One or more databases disable backups (`backup_retention_period = 0`), buckets disable/suspend versioning, use non-literal values, or Terraform parsing was incomplete.",
         checklist=(
-            "Enable `backup_retention_period` on managed databases and object versioning on critical buckets.",
+            "Enable `backup_retention_period > 0` on managed databases and `Enabled` object versioning on critical buckets.",
         ),
     ),
 )
@@ -486,10 +534,20 @@ def _summarize_verified_controls(
         if providers:
             clauses.append(f"Detected SDKs: {', '.join(providers)}.")
 
+    if "SUBPROCESSOR_INVENTORY" in rule_ids:
+        matched_count = len(scan.subprocessors)
+        unclassified_count = int(scan.stats.get("unclassified_manifest_packages_count", 0))
+        clauses.append(
+            f"Matched {matched_count} known-SDK catalog entry/entries; "
+            f"{unclassified_count} other third-party package(s) in manifests are not classified."
+        )
+
     if "SECRET_HYGIENE" in rule_ids:
         env_reads = max((int(f.metadata.get("env_secret_reads", 0)) for f in dedup_facts), default=0)
         has_sm = any("secret_manager_used" in f.control_tags for f in dedup_facts)
-        parts = ["no matching credential patterns"]
+        files_scanned = int(scan.repository.get("files_scanned", 0))
+        excl_dirs = int(scan.stats.get("excluded_dirs_count", 0))
+        parts = [f"scanned {files_scanned} file(s) with {excl_dirs} excluded directory/directories"]
         if env_reads > 0:
             parts.append(f"{env_reads} environment/secrets lookup(s)")
         if has_sm:
@@ -520,6 +578,7 @@ def _summarize_verified_controls(
             clauses.append(f"Parsed {audited} file(s), parse failed {failed}, languages: Python / JS-TS.")
 
     if "ENCRYPTION_AT_REST_KMS" in rule_ids:
+        enc_res = sorted({str(f.metadata["resource"]) for f in dedup_facts if f.metadata.get("resource")})
         layers: list[str] = []
         if any("kms_managed_key" in f.control_tags for f in dedup_facts):
             layers.append("cloud KMS key management")
@@ -529,12 +588,16 @@ def _summarize_verified_controls(
         if any("db_encryption" in f.control_tags for f in dedup_facts):
             layers.append("managed database storage encryption")
         if layers:
-            clauses.append(f"Provisioned controls: {', '.join(layers)}.")
+            n_enc = len(enc_res) or len(dedup_facts)
+            clauses.append(f"Provisioned controls ({n_enc} of {n_enc} detected resource(s)): {', '.join(layers)}.")
 
     if "KMS_KEY_ROTATION" in rule_ids:
         kms_res = sorted({str(f.metadata["resource"]) for f in dedup_facts if f.metadata.get("resource")})
         if kms_res:
-            clauses.append(f"`enable_key_rotation = true` found on {', '.join(f'`{r}`' for r in kms_res[:3])}.")
+            clauses.append(
+                f"Annual key rotation found on {len(kms_res)} of {len(kms_res)} detected KMS key(s) "
+                f"({', '.join(f'`{r}`' for r in kms_res[:3])})."
+            )
 
     if "ENCRYPTION_IN_TRANSIT_TLS" in rule_ids:
         tls_controls: list[str] = []
@@ -547,19 +610,21 @@ def _summarize_verified_controls(
                 tls_controls.append(f"`{f.metadata['header']}`")
         unique_tls = list(dict.fromkeys(tls_controls))
         if unique_tls:
-            clauses.append(f"Detected: {', '.join(unique_tls[:4])}.")
+            clauses.append(f"Detected ({len(dedup_facts)} of {len(dedup_facts)} checked TLS control(s)): {', '.join(unique_tls[:4])}.")
 
     if "PUBLIC_STORAGE_BLOCK" in rule_ids:
         buckets = sorted({str(f.metadata["resource"]) for f in dedup_facts if f.metadata.get("resource")})
         if buckets:
-            clauses.append(f"All 4 public-access block flags enabled on {len(buckets)} storage policy resource(s).")
+            clauses.append(
+                f"All 4 public-access block flags enabled on {len(buckets)} of {len(buckets)} detected storage policy resource(s)."
+            )
 
     if "CONTAINER_NON_ROOT" in rule_ids:
         users = list(dict.fromkeys(str(f.metadata["user"]) for f in dedup_facts if f.metadata.get("user")))
         df_count = len({f.file_path for f in dedup_facts})
         if users:
             user_str = ", ".join(f"`USER {u}`" for u in users[:4])
-            clauses.append(f"Final-stage USER is non-root ({user_str}) across {df_count} Dockerfile(s).")
+            clauses.append(f"Final-stage USER is non-root ({user_str}) across {df_count} of {df_count} Dockerfile(s).")
 
     if "CONTAINER_PINNED_IMAGE" in rule_ids:
         images = list(dict.fromkeys(str(f.metadata["image"]) for f in dedup_facts if f.metadata.get("image")))
@@ -568,7 +633,7 @@ def _summarize_verified_controls(
             sample = ", ".join(f"`{img}`" for img in images[:3])
             suffix = f" (+{len(images) - 3} more)" if len(images) > 3 else ""
             clauses.append(
-                f"Found {len(dedup_facts)} base image reference(s) with an explicit tag or digest ({sample}{suffix}) across {df_count} Dockerfile(s)."
+                f"Found {len(dedup_facts)} of {len(dedup_facts)} base image reference(s) with an explicit tag or digest ({sample}{suffix}) across {df_count} Dockerfile(s)."
             )
 
     if "NETWORK_SG_RESTRICTED" in rule_ids:
@@ -576,8 +641,8 @@ def _summarize_verified_controls(
         total_ing = sum(int(f.metadata.get("ingress_count", 0)) for f in dedup_facts)
         if sgs:
             clauses.append(
-                f"Checked {total_ing} literal inline ingress block(s) across {len(sgs)} security group(s): "
-                f"no `0.0.0.0/0` or `::/0` exposure on ports other than 80/443."
+                f"Checked {total_ing} of {total_ing} literal inline ingress block(s) across {len(sgs)} of {len(sgs)} security group(s): "
+                "no open-world CIDR exposure on ports other than 80/443."
             )
 
     if "AUTH_JWT_OAUTH" in rule_ids or "RBAC_ENFORCED" in rule_ids:
@@ -605,7 +670,10 @@ def _summarize_verified_controls(
                 lg_name = str(f.metadata.get("log_group_name") or f.metadata.get("resource") or "log_group")
                 lg_entries.append(f"{days_val} days: `{lg_name}`")
         if lg_entries:
-            clauses.append(f"Log group retention is defined in IaC ({', '.join(dict.fromkeys(lg_entries))}).")
+            unique_lgs = list(dict.fromkeys(lg_entries))
+            clauses.append(
+                f"Log group retention is defined in IaC ({', '.join(unique_lgs)}; {len(unique_lgs)} of {len(unique_lgs)} checked log group(s))."
+            )
 
     if "AUTOMATED_BACKUPS" in rule_ids:
         bkp_days = sorted({int(f.metadata["backup_retention_days"]) for f in dedup_facts if f.metadata.get("backup_retention_days")})
@@ -616,7 +684,8 @@ def _summarize_verified_controls(
         if has_ver:
             parts.append("S3 object versioning")
         if parts:
-            clauses.append(f"Resilience controls: {', '.join(parts)}.")
+            n_bkp = len(dedup_facts)
+            clauses.append(f"Resilience controls ({n_bkp} of {n_bkp} detected resource(s)): {', '.join(parts)}.")
 
     return " ".join(clauses)
 
@@ -729,6 +798,15 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
                 continue
 
             if rule.rule_id in ("MCP_INPUT_SCHEMA", "MCP_TOOL_ANNOTATIONS"):
+                mcp_blocking = [
+                    f for f in scan.facts if any(tag in f.control_tags for tag in rule.blocking_tags)
+                ]
+                if mcp_blocking:
+                    refs = _format_citation_refs(mcp_blocking)
+                    blocked_reasons.append(f"{rule.andon_blocked_reason} Flagged evidence: {refs}.")
+                    all_blocking_facts.extend(mcp_blocking)
+                    combined_checklist.extend(rule.checklist)
+                    continue
                 all_tool_facts = [f for f in scan.facts if "mcp_tool_defined" in f.control_tags]
                 total_tools = len(all_tool_facts)
                 req_tag = "mcp_input_schema" if rule.rule_id == "MCP_INPUT_SCHEMA" else "mcp_tool_annotations"
@@ -754,7 +832,14 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
                 continue
 
             blocking_facts = [
-                f for f in scan.facts if any(tag in f.control_tags for tag in rule.blocking_tags)
+                f
+                for f in scan.facts
+                if any(tag in f.control_tags for tag in rule.blocking_tags)
+                and not (
+                    rule.rule_id == "ENCRYPTION_IN_TRANSIT_TLS"
+                    and f.metadata.get("non_production") is True
+                    and set(f.control_tags).intersection(rule.blocking_tags) == {"tls_verification_disabled"}
+                )
             ]
             matching_facts = [
                 f
@@ -764,6 +849,50 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
 
             if blocking_facts:
                 refs = _format_citation_refs(blocking_facts)
+                if rule.rule_id == "SECRET_HYGIENE":
+                    has_hardcoded = any("hardcoded_secret_detected" in f.control_tags for f in blocking_facts)
+                    has_fallback = any("env_secret_literal_fallback" in f.control_tags for f in blocking_facts)
+                    has_incomplete = any("scan_coverage_incomplete_for_secrets" in f.control_tags for f in blocking_facts)
+                    has_parse_failed = any("python_parse_failed" in f.control_tags for f in blocking_facts)
+
+                    sec_reasons: list[str] = []
+                    sec_checklist: list[str] = []
+                    if has_hardcoded:
+                        sec_reasons.append("Potential hardcoded credential/API key pattern detected in scanned files.")
+                        sec_checklist.extend(
+                            [
+                                "Immediately rotate any exposed credentials detected in source code and purge them from Git history.",
+                                "Replace literal secrets with runtime environment variables or cloud Secrets Manager lookups.",
+                            ]
+                        )
+                    if has_fallback:
+                        sec_reasons.append(
+                            "An environment variable lookup with a secret-like name specifies a non-empty literal default value."
+                        )
+                        sec_checklist.append(
+                            "Confirm whether the non-empty environment default value is a benign placeholder, or remove the default value so missing credentials fail explicitly."
+                        )
+                    if has_incomplete:
+                        sec_reasons.append(
+                            "Secret scan coverage was incomplete due to truncated long lines (>20,000 chars) or unreadable files."
+                        )
+                        sec_checklist.append(
+                            "Inspect truncated lines and unreadable files manually (or run a dedicated secret scanner) to confirm no credentials are present."
+                        )
+                    if has_parse_failed:
+                        sec_reasons.append("One or more Python files failed AST parsing during secret hygiene inspection.")
+                        sec_checklist.append(
+                            "Fix or manually review Python files that failed AST parsing to confirm secret handling."
+                        )
+                    if not sec_reasons:
+                        sec_reasons.append(rule.andon_blocked_reason)
+                        sec_checklist.extend(rule.checklist)
+
+                    blocked_reasons.append(f"{' '.join(sec_reasons)} Flagged evidence: {refs}.")
+                    all_blocking_facts.extend(blocking_facts)
+                    all_verified_facts.extend(matching_facts)
+                    combined_checklist.extend(sec_checklist)
+                    continue
                 if rule.rule_id == "AUDIT_LOGGING_RETENTION":
                     short_days = sorted(
                         {
@@ -774,6 +903,12 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
                     )
                     day_note = f" (found {', '.join(str(d) for d in short_days)} day(s))" if short_days else ""
                     blocked_reasons.append(f"{rule.andon_blocked_reason}{day_note} Flagged evidence: {refs}.")
+                elif rule.rule_id == "ENCRYPTION_AT_REST_KMS" and any(
+                    "s3_encryption_aes256_no_kms" in f.control_tags for f in blocking_facts
+                ):
+                    blocked_reasons.append(
+                        f"SSE-S3 (AES256) found; the question asks for KMS-managed keys. Flagged evidence: {refs}."
+                    )
                 elif rule.rule_id == "SUBPROCESSOR_INVENTORY":
                     missing_sdks = sorted(
                         {str(f.metadata.get("sdk", "")) for f in blocking_facts if f.metadata.get("sdk")}

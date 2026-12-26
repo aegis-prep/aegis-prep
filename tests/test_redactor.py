@@ -411,6 +411,144 @@ def test_r3_b9_single_line_json_pem_redacted_and_author_preserved() -> None:
         assert c == 0 and out == safe_line, f"Unexpectedly masked: {safe_line} -> {out}"
 
 
+def test_r4_s7_default_output_redacts_secrets_in_metadata(tmp_path: Path) -> None:
+    """S-7: Secrets inside metadata (Dockerfile tag/USER, TF log group/ssl_policy, MCP tool name) are redacted in default JSON & HTML."""
+    from aegis_prep.cli import main
+
+    tok = "ghp_" + "SyntheticSecretMetadataValue01234567"
+    repo = tmp_path / "meta_leak_repo"
+    repo.mkdir()
+    (repo / "Dockerfile").write_text(
+        f"FROM registry.example/app:1.0-{tok}\nUSER {tok}\n",
+        encoding="utf-8",
+    )
+    (repo / "main.tf").write_text(
+        f'resource "aws_cloudwatch_log_group" "app" {{\n  name = "/app/{tok}"\n  retention_in_days = 90\n}}\n',
+        encoding="utf-8",
+    )
+
+    for flags, name in (([], "default"), (["--include-snippets", "--full-manifest"], "full")):
+        out_dir = tmp_path / f"out_{name}"
+        rc = main(["scan", "--repo", str(repo), "--out", str(out_dir), *flags])
+        assert rc == 0
+        json_text = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+        html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+        assert tok not in json_text, f"Token leaked in scan_facts.json ({name})"
+        assert tok not in html_text, f"Token leaked in HTML ({name})"
+
+
+def test_r4_s8_multiline_pem_body_omitted_in_adjacent_snippets(tmp_path: Path) -> None:
+    """S-8: Multi-line PEM private key body lines are omitted even when referenced by adjacent facts' context windows."""
+    from aegis_prep.cli import main
+
+    body_lines = [
+        "MIIEowIBAAKCAQEASyntheticLineOne0000000000000000000000000000",
+        "MIIEowIBAAKCAQEASyntheticLineTwo1111111111111111111111111111",
+        "MIIEowIBAAKCAQEASyntheticLineThree22222222222222222222222222",
+        "MIIEowIBAAKCAQEASyntheticLineFour333333333333333333333333333",
+        "MIIEowIBAAKCAQEASyntheticLineFive444444444444444444444444444",
+        "MIIEowIBAAKCAQEASyntheticLineSix5555555555555555555555555555",
+    ]
+    repo = tmp_path / "pem_snippet_repo"
+    repo.mkdir()
+    (repo / "Dockerfile").write_text(
+        "FROM python:3.12.4-slim\n"
+        "COPY <<EOF /root/.ssh/id_rsa\n"
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        + "\n".join(body_lines)
+        + "\n-----END RSA PRIVATE KEY-----\n"
+        "EOF\n",
+        encoding="utf-8",
+    )
+    # Also test a fact whose +/-2 context window starts mid-way inside a PEM block
+    (repo / "app.py").write_text(
+        'KEY = """\n'
+        "-----BEGIN PRIVATE KEY-----\n"
+        + "\n".join(body_lines)
+        + "\n-----END PRIVATE KEY-----\n"
+        '"""\n'
+        "from openai import OpenAI\n"
+        "client = OpenAI()\n",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out_pem"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir), "--include-snippets"])
+    assert rc == 0
+    json_text = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+    html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    for bl in body_lines:
+        assert bl not in json_text, f"PEM body line leaked in JSON: {bl}"
+        assert bl not in html_text, f"PEM body line leaked in HTML: {bl}"
+
+
+def test_r4_a10_snippet_redaction_env_fallbacks_cli_quotes_urls(tmp_path: Path) -> None:
+    """A-10: --include-snippets masks env fallbacks, CLI flags, mixed quotes, URLs, and config/auth patterns."""
+    from aegis_prep.cli import main
+    from aegis_prep.redactor import redact_snippet_line
+
+    secret = "SynVal9876543210Secret"
+    repo = tmp_path / "a10_repo"
+    repo.mkdir()
+    (repo / "client.py").write_text(
+        "import os\n"
+        "from openai import OpenAI\n"
+        f'client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "{secret}"))\n',
+        encoding="utf-8",
+    )
+    (repo / "Dockerfile").write_text(
+        "FROM python:3.12.4-slim\n"
+        f"RUN curl -u admin:{secret} https://example.com/x\n"
+        f"RUN PASSWORD={secret} ./install.sh\n",
+        encoding="utf-8",
+    )
+    (repo / "client.ts").write_text(
+        'import OpenAI from "openai";\n'
+        f'const c = new OpenAI({{ apiKey: process.env.OPENAI_API_KEY || "{secret}" }});\n',
+        encoding="utf-8",
+    )
+    (repo / "db.tf").write_text(
+        'resource "aws_db_instance" "main" {\n'
+        "  storage_encrypted = true\n"
+        f'  password = "p\'{secret}"\n'
+        "}\n",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out_a10"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir), "--include-snippets"])
+    assert rc == 0
+    json_text = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+    html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    assert secret not in json_text, "A-10 secret leaked into scan_facts.json"
+    assert secret not in html_text, "A-10 secret leaked into HTML"
+
+    # Unit checks for additional Layer 2 snippet patterns
+    extra_lines = [
+        f'const apiKey: string = `{secret}`;',
+        f'def connect(password: str = "{secret}") -> None:',
+        f'os.environ["API_SECRET"] = "{secret}"',
+        f'requests.get(url, auth=("admin", "{secret}"))',
+        f'docker login -u admin -p {secret} registry.example.com',
+        f'curl -H "X-API-Key: {secret}" https://api.example.com',
+        f'Server=db;Database=app;User Id=sa;Password={secret};Encrypt=True',
+        f'https://storage.example.com/blob?sig={secret}&se=2027-01-01',
+        f'https://{secret}@git.example.com/org/repo.git',
+        f'https://hooks.slack.com/services/T00000000/B00000000/{secret}',
+        f'//registry.npmjs.org/:_authToken={secret}',
+        f'client-key-data: {secret}',
+        f'machine api.example.com login bot password {secret}',
+        f'WEBHOOK_SECRET=whsec_{secret}',
+    ]
+    for line in extra_lines:
+        masked, cnt = redact_snippet_line(line)
+        assert cnt >= 1 and secret not in masked, f"A-10 Layer 2 missed: {line} -> {masked}"
+
+    # Config file line with #, (, ,, : masked to end of line
+    env_masked, env_cnt = redact_snippet_line(f"DB_PASS=abc#def,ghi:jkl({secret})", is_config_file=True)
+    assert env_cnt >= 1 and secret not in env_masked and "def,ghi:jkl" not in env_masked
+
+
 
 
 

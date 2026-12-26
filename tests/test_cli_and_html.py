@@ -50,7 +50,7 @@ def test_cli_offline_end_to_end_and_html_integrity(tmp_path: Path) -> None:
     assert data["tool"]["source_snippets_embedded"] is True
     assert data["tool"]["include_snippets"] is True
     assert data["questionnaire_summary"]["offline_mode"] is True
-    assert data["schema_version"] == "2.0.0"
+    assert data["schema_version"] == "2.1.0"
     assert data["questionnaire_summary"]["total_questions"] == 19
     assert data["questionnaire_summary"]["pattern_found_count"] == 11
     assert data["questionnaire_summary"]["andon_stop_count"] == 8
@@ -426,7 +426,7 @@ def test_r2_a3_no_overstated_verification_wording_or_legacy_status(tmp_path: Pat
     html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
     data = json.loads(facts_text)
 
-    assert data["schema_version"] == "2.0.0"
+    assert data["schema_version"] == "2.1.0"
     assert "pattern_found_count" in data["questionnaire_summary"]
     assert "verified_count" not in data["questionnaire_summary"]
     statuses = {r["status"] for r in data["questionnaire_summary"]["results"]}
@@ -558,8 +558,8 @@ def test_r3_b7_csp_hardening_and_pattern_css_classes(tmp_path: Path) -> None:
     assert ("progress-" + "verified") not in report_html
 
 
-def test_r3_v1_cli_version_is_0_1_1() -> None:
-    """V-1: CLI --version reports aegis-prep 0.1.1."""
+def test_r3_v1_cli_version_is_0_1_2() -> None:
+    """V-1 / v0.1.2: CLI --version reports aegis-prep 0.1.2."""
     import subprocess
     import sys
 
@@ -569,11 +569,12 @@ def test_r3_v1_cli_version_is_0_1_1() -> None:
         text=True,
         check=True,
     )
-    assert proc.stdout.strip() == "aegis-prep 0.1.1"
+    assert proc.stdout.strip() == "aegis-prep 0.1.2"
 
 
 def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path) -> None:
-    """P-1: Verify setuptools>=77.0.3, MANIFEST.in pruning, scripts/check_dist.py validation, publish.yml hardening, and README links."""
+    """P-1 / A-11 / A-13: Verify setuptools>=77.0.3, Apache-2.0 LICENSE hash, MANIFEST.in, check_dist.py, publish.yml hardening, and README links."""
+    import hashlib
     import importlib.util
     import io
     import re
@@ -583,34 +584,46 @@ def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path
 
     repo_root = Path(__file__).resolve().parent.parent
 
+    # 0. A-11: Verbatim Apache-2.0 LICENSE text
+    license_sha = hashlib.sha256((repo_root / "LICENSE").read_bytes()).hexdigest()
+    assert license_sha == "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+
     # 1. pyproject.toml build-system & project metadata
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["build-system"]["requires"] == ["setuptools>=77.0.3"]
     assert pyproject["project"]["name"] == "aegis-prep"
     version = pyproject["project"]["version"]
-    assert version == "0.1.1"
+    assert version == "0.1.2"
 
-    # 2. MANIFEST.in prunes non-package directories
+    # 2. MANIFEST.in prunes non-package directories and includes KNOWN_LIMITATIONS.md
     manifest_text = (repo_root / "MANIFEST.in").read_text(encoding="utf-8")
+    assert "include KNOWN_LIMITATIONS.md" in manifest_text
     for pruned in ("tests", "fixtures", "docs", ".github", "_local_ops"):
         assert f"prune {pruned}" in manifest_text
 
-    # 3. publish.yml workflow invariants (trigger, env, full 40-hex SHAs, tag check via env, check_dist)
+    # 3. publish.yml workflow invariants (trigger, env, full 40-hex SHAs, ancestor check, tests, pinned build/twine, tag check via env, check_dist)
     publish_text = (repo_root / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert "types: [published]" in publish_text
     assert "name: pypi" in publish_text
     assert "id-token: write" in publish_text
+    assert "fetch-depth: 0" in publish_text
+    assert "enable-cache: false" in publish_text
+    assert 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' in publish_text
+    assert "uv sync --locked" in publish_text
+    assert "uv run pytest -v" in publish_text
     assert "RELEASE_TAG: ${{ github.event.release.tag_name }}" in publish_text
     assert "scripts/check_dist.py" in publish_text
-    assert "uv run --with build python -m build" in publish_text
+    assert "uv run --with build==1.6.1 python -m build" in publish_text
+    assert "uv run --with twine==7.0.0 twine check dist/*" in publish_text
     uses_refs = re.findall(r"uses:\s+([^\s#]+)", publish_text)
     assert len(uses_refs) == 5
     for ref in uses_refs:
         assert re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$", ref), f"Unpinned action in publish.yml: {ref}"
 
-    # 4. README.md has PyPI notice and zero relative Markdown links
+    # 4. README.md has PyPI notice, KNOWN_LIMITATIONS link, and zero relative Markdown links
     readme_text = (repo_root / "README.md").read_text(encoding="utf-8")
     assert "The only official PyPI project is `aegis-prep` (https://pypi.org/project/aegis-prep/)." in readme_text
+    assert "https://github.com/aegis-prep/aegis-prep/blob/main/KNOWN_LIMITATIONS.md" in readme_text
     assert "not published on PyPI" not in readme_text
     for link_target in re.findall(r"\]\(([^)]+)\)", readme_text):
         assert link_target.startswith(("https://", "http://", "#")), f"Relative link in README.md: {link_target}"
@@ -636,7 +649,7 @@ def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path
     good_dir = tmp_path / "good_dist"
     _make_archives(
         good_dir,
-        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py"],
+        ["pyproject.toml", "README.md", "KNOWN_LIMITATIONS.md", "LICENSE", "aegis_prep/__init__.py"],
         ["aegis_prep/__init__.py", f"aegis_prep-{version}.dist-info/METADATA"],
     )
     assert mod.verify_distributions(good_dir, repo_root / "pyproject.toml") == []
@@ -644,7 +657,7 @@ def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path
     bad_sdist_dir = tmp_path / "bad_sdist"
     _make_archives(
         bad_sdist_dir,
-        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py", "tests/test_x.py"],
+        ["pyproject.toml", "README.md", "KNOWN_LIMITATIONS.md", "LICENSE", "aegis_prep/__init__.py", "tests/test_x.py"],
         ["aegis_prep/__init__.py", f"aegis_prep-{version}.dist-info/METADATA"],
     )
     bad_sdist_errs = mod.verify_distributions(bad_sdist_dir, repo_root / "pyproject.toml")
@@ -653,7 +666,7 @@ def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path
     bad_wheel_dir = tmp_path / "bad_wheel"
     _make_archives(
         bad_wheel_dir,
-        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py"],
+        ["pyproject.toml", "README.md", "KNOWN_LIMITATIONS.md", "LICENSE", "aegis_prep/__init__.py"],
         ["aegis_prep/__init__.py", f"aegis_prep-{version}.dist-info/METADATA", "fixtures/secret.py"],
     )
     bad_wheel_errs = mod.verify_distributions(bad_wheel_dir, repo_root / "pyproject.toml")
@@ -662,12 +675,263 @@ def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path
     bad_ver_dir = tmp_path / "bad_ver"
     _make_archives(
         bad_ver_dir,
-        ["pyproject.toml", "README.md", "LICENSE", "aegis_prep/__init__.py"],
+        ["pyproject.toml", "README.md", "KNOWN_LIMITATIONS.md", "LICENSE", "aegis_prep/__init__.py"],
         ["aegis_prep/__init__.py", "aegis_prep-0.9.9.dist-info/METADATA"],
         ver="0.9.9",
     )
     bad_ver_errs = mod.verify_distributions(bad_ver_dir, repo_root / "pyproject.toml")
     assert len(bad_ver_errs) >= 2
+
+
+def test_r4_a5_non_utf8_filename_and_lone_surrogate_do_not_crash(tmp_path: Path) -> None:
+    """A-5: Non-UTF-8 filename (Linux) and lone surrogate in JSON tool name must exit 0 with valid UTF-8 outputs."""
+    import os
+    import sys
+
+    repo = tmp_path / "surrogate_repo"
+    repo.mkdir()
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "mcp.json").write_text('{"tools": [{"name": "\\ud800tool", "inputSchema": {"type": "object"}}]}\n', encoding="utf-8")
+
+    if sys.platform != "win32":
+        raw_path = os.path.join(os.fsencode(repo), b"r\xe9sum\xe9.txt")
+        with open(raw_path, "wb") as fh:
+            fh.write(b"hello\n")
+
+    out_dir = tmp_path / "out_a5"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir)])
+    assert rc == 0
+    # Both outputs MUST be valid UTF-8
+    (out_dir / "scan_facts.json").read_bytes().decode("utf-8")
+    (out_dir / "evidence_room_report.html").read_bytes().decode("utf-8")
+
+    # Normal fixture manifest_sha256 MUST stay identical to v0.1.1
+    from aegis_prep.extractor import scan_repository
+
+    fix_scan = scan_repository(FIXTURE_REPO)
+    assert fix_scan.repository["manifest_sha256"] == "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"
+
+
+def test_r4_a6_symlink_output_rejected_and_atomic_write(tmp_path: Path) -> None:
+    """A-6: Output file symlink and in-repo symlink --out exit 3 without overwriting victim; failures preserve prior output."""
+    import os
+    import sys
+
+    if sys.platform == "win32":
+        return
+
+    victim = tmp_path / "victim.txt"
+    victim.write_text("DO_NOT_OVERWRITE", encoding="utf-8")
+
+    repo = tmp_path / "repo_a6"
+    (repo / "dist").mkdir(parents=True)
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+    os.symlink(victim, repo / "dist" / "scan_facts.json")
+
+    rc = main(["scan", "--repo", str(repo), "--out", str(repo / "dist")])
+    assert rc == 3
+    assert victim.read_text(encoding="utf-8") == "DO_NOT_OVERWRITE"
+
+    # Symlink --out inside repo also rejected with exit 3
+    ext_dir = tmp_path / "ext_target"
+    ext_dir.mkdir()
+    os.symlink(ext_dir, repo / "linked_out")
+    rc2 = main(["scan", "--repo", str(repo), "--out", str(repo / "linked_out")])
+    assert rc2 == 3
+    assert not (ext_dir / "scan_facts.json").exists()
+
+
+def test_r4_a7_truncated_lines_unreadable_excluded_dirs_and_schema_2_1(tmp_path: Path) -> None:
+    """A-7: Lines >20k chars halt AP-04 with truncated count; excluded dirs reported; schema_version is 2.1.0."""
+    repo = tmp_path / "repo_a7"
+    (repo / "build").mkdir(parents=True)
+    (repo / "build" / "deploy.py").write_text("x = 1\n", encoding="utf-8")
+    padding = " " * 20_100
+    (repo / "bundle.min.js").write_text(
+        f'const k = process.env.API_KEY;{padding}const leaked = "AKIAIOSFODNN7EXAMPLE";\n',
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out_a7"
+    assert main(["scan", "--repo", str(repo), "--out", str(out_dir)]) == 0
+    data = json.loads((out_dir / "scan_facts.json").read_text(encoding="utf-8"))
+    html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+
+    assert data["schema_version"] == "2.1.0"
+    assert data["stats"]["truncated_lines_count"] >= 1
+    assert data["stats"]["excluded_dirs_count"] >= 1
+    assert "build" in data["stats"]["excluded_dir_names"]
+    by_id = {r["id"]: r for r in data["questionnaire_summary"]["results"]}
+    assert by_id["AP-04"]["status"] == "ANDON_STOP"
+    assert "Truncated lines" in html_text
+    assert "Excluded dirs" in html_text
+
+
+def test_r4_a8_linear_runtime_on_adversarial_js_and_dockerfile() -> None:
+    """A-8: 20,000-line `import {` JS file and 20,000-blank-line Dockerfile each finish well under 5 seconds."""
+    import time
+    from aegis_prep.extractor import _FactCollector, _analyze_dockerfile, _analyze_js_ts_file
+    from aegis_prep.redactor import redact_snippet_line
+
+    js_lines = ["import {"] * 20_000
+    js_content = "\n".join(js_lines)
+    t0 = time.monotonic()
+    _analyze_js_ts_file("a.js", js_content, js_lines, "0" * 64, _FactCollector())
+    assert time.monotonic() - t0 < 5.0
+
+    df_lines = ["FROM python:3.12.4-slim"] + [""] * 20_000 + ["USER app"]
+    t1 = time.monotonic()
+    _analyze_dockerfile("Dockerfile", df_lines, "0" * 64, _FactCollector())
+    assert time.monotonic() - t1 < 5.0
+
+    t2 = time.monotonic()
+    redact_snippet_line("token = x" + " " * 19_900)
+    assert time.monotonic() - t2 < 2.0
+
+
+def test_r4_a9_graceful_handling_of_deep_json_large_int_and_huge_csv(tmp_path: Path, capsys) -> None:
+    """A-9: Deeply nested JSON, >4300-digit JSON int, and >131072-char CSV field never leak Python tracebacks."""
+    repo = tmp_path / "repo_a9"
+    repo.mkdir()
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "deep.json").write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+    (repo / "bigint.json").write_text('{"n": ' + "9" * 5000 + "}\n", encoding="utf-8")
+
+    out_dir = tmp_path / "out_a9"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir)])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.err
+
+    huge_csv = tmp_path / "huge.csv"
+    huge_csv.write_text("ID,Category,Question\nAP-01,AI," + "A" * 140_000 + "\n", encoding="utf-8")
+    rc_csv = main(["scan", "--repo", str(repo), "--questions", str(huge_csv), "--out", str(tmp_path / "out_csv")])
+    assert rc_csv == 3
+    err_csv = capsys.readouterr().err
+    assert "[Aegis-Prep] Error:" in err_csv
+    assert "Traceback" not in err_csv
+
+
+def test_r4_a12_ap03_pyproject_keywords_js_catalog_and_unclassified_count(tmp_path: Path) -> None:
+    """A-12: pyproject keywords must not match AP-03; 10 JS packages yield 10 vendors; unclassified count reported."""
+    from aegis_prep.extractor import scan_repository
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    # 1. pyproject.toml with keywords=["openai", "anthropic"] and dependencies=[] -> AP-03 ANDON_STOP
+    d_kw = tmp_path / "kw_only"
+    d_kw.mkdir()
+    (d_kw / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\nkeywords = ["openai", "anthropic"]\ndependencies = []\n',
+        encoding="utf-8",
+    )
+    by_kw = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_kw), offline=True)}
+    assert by_kw["AP-03"].status == "ANDON_STOP"
+
+    # 2. package.json with 10 known JS SDK packages -> 10 vendors + unclassified count reported
+    d_js = tmp_path / "js_10"
+    d_js.mkdir()
+    (d_js / "package.json").write_text(
+        json.dumps(
+            {
+                "dependencies": {
+                    "@pinecone-database/pinecone": "^2.0.0",
+                    "@sendgrid/mail": "^8.0.0",
+                    "posthog-node": "^4.0.0",
+                    "groq-sdk": "^0.5.0",
+                    "cohere-ai": "^7.0.0",
+                    "@mistralai/mistralai": "^1.0.0",
+                    "dd-trace": "^5.0.0",
+                    "@google/generative-ai": "^0.21.0",
+                    "@langchain/openai": "^0.3.0",
+                    "stripe": "^16.0.0",
+                    "left-pad-custom-pkg": "^1.0.0",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    scan_js = scan_repository(d_js)
+    vendors = {s.vendor for s in scan_js.subprocessors}
+    assert len(vendors) == 10
+    assert scan_js.stats["unclassified_manifest_packages_count"] == 1
+    by_js = {q.id: q for q in match_questionnaire(load_questions(None), scan_js, offline=True)}
+    assert by_js["AP-03"].status == "PATTERN_FOUND"
+    assert "not classified" in by_js["AP-03"].answer_draft
+
+
+def test_r4b_2_env_fallback_is_warning_not_risk_and_neutral_ap04_copy(tmp_path: Path) -> None:
+    """R4-2: Env literal fallback halts AP-04 with neutral copy (no 'rotate') and exits 0 under --fail-on risk; new placeholders ignored; real literal secret still exits 2."""
+    # 1. Non-empty literal fallback ("custom") -> AP-04 ANDON_STOP, --fail-on risk exits 0, no "rotate"
+    repo_fb = tmp_path / "repo_fb"
+    repo_fb.mkdir()
+    (repo_fb / "app.py").write_text(
+        'import os\nKEY = os.getenv("OPENAI_API_KEY", "custom")\n',
+        encoding="utf-8",
+    )
+    out_fb = tmp_path / "out_fb"
+    rc_fb = main(["scan", "--repo", str(repo_fb), "--out", str(out_fb), "--fail-on", "risk"])
+    assert rc_fb == 0
+    data_fb = json.loads((out_fb / "scan_facts.json").read_text(encoding="utf-8"))
+    fb_facts = [f for f in data_fb["facts"] if "env_secret_literal_fallback" in f["control_tags"]]
+    assert len(fb_facts) == 1
+    assert fb_facts[0]["signal"] == "warning"
+    ap04_fb = [r for r in data_fb["questionnaire_summary"]["results"] if r["id"] == "AP-04"][0]
+    assert ap04_fb["status"] == "ANDON_STOP"
+    combined_fb = (
+        (ap04_fb["answer_draft"] or "")
+        + " "
+        + (ap04_fb["andon_reason"] or "")
+        + " "
+        + " ".join(ap04_fb["human_action_checklist"])
+    ).lower()
+    assert "rotate" not in combined_fb
+    assert "purge" not in combined_fb
+
+    # 2. Newly added case-insensitive placeholders -> NOT flagged as fallback
+    for ph in ("none", "NULL", "xxx", "Test", "empty", "not-needed", "NO-KEY"):
+        repo_ph = tmp_path / f"repo_ph_{ph}"
+        repo_ph.mkdir()
+        (repo_ph / "app.py").write_text(
+            f'import os\nKEY = os.getenv("OPENAI_API_KEY", "{ph}")\n',
+            encoding="utf-8",
+        )
+        out_ph = tmp_path / f"out_ph_{ph}"
+        rc_ph = main(["scan", "--repo", str(repo_ph), "--out", str(out_ph), "--fail-on", "risk"])
+        assert rc_ph == 0
+        data_ph = json.loads((out_ph / "scan_facts.json").read_text(encoding="utf-8"))
+        ap04_ph = [r for r in data_ph["questionnaire_summary"]["results"] if r["id"] == "AP-04"][0]
+        assert ap04_ph["status"] == "PATTERN_FOUND", f"Placeholder {ph!r} unexpectedly halted AP-04"
+
+    # 3. Real literal secret -> still signal="risk", --fail-on risk exits 2, checklist includes rotate
+    repo_lit = tmp_path / "repo_lit"
+    repo_lit.mkdir()
+    (repo_lit / "app.py").write_text(
+        'api_key = "Sup3rS3cretSyntheticLitVal987654"\n',
+        encoding="utf-8",
+    )
+    out_lit = tmp_path / "out_lit"
+    rc_lit = main(["scan", "--repo", str(repo_lit), "--out", str(out_lit), "--fail-on", "risk"])
+    assert rc_lit == 2
+    data_lit = json.loads((out_lit / "scan_facts.json").read_text(encoding="utf-8"))
+    ap04_lit = [r for r in data_lit["questionnaire_summary"]["results"] if r["id"] == "AP-04"][0]
+    assert ap04_lit["status"] == "ANDON_STOP"
+    assert any("rotate" in item.lower() for item in ap04_lit["human_action_checklist"])
+
+
+def test_r4b_5_deep_attribute_chain_python_no_traceback(tmp_path: Path, capsys) -> None:
+    """R4-5: Deeply chained attribute access in Python catches RecursionError across entire file analysis."""
+    repo = tmp_path / "repo_deep_attr"
+    repo.mkdir()
+    (repo / "app.py").write_text("x = a" + ".b" * 1100 + "\n", encoding="utf-8")
+    out_dir = tmp_path / "out_deep_attr"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir)])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.err
+    assert "RecursionError" not in captured.err
+    data = json.loads((out_dir / "scan_facts.json").read_text(encoding="utf-8"))
+    assert data["stats"]["parse_failed_files_count"] == 1
+
 
 
 

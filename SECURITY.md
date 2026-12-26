@@ -20,8 +20,8 @@ Instead, report vulnerabilities confidentially using **GitHub Private Vulnerabil
 
 We treat the following classes of issues as high-priority security defects under Aegis-Prep's core invariants:
 
-1. **Secret Redaction Bypass**: Any credential, API key, token, private key, JWT, or embedded password that leaks unredacted into `scan_facts.json` or `evidence_room_report.html`.
-2. **False `PATTERN_FOUND` Bypass (Jidoka Failure)**: A crafted file or non-production path (`tests/`, `examples/`, `docs/`) that causes Aegis-Prep to emit `PATTERN_FOUND` without valid production evidence or despite contradicting `risk` findings.
+1. **Secret Redaction Bypass**: Any recognized secret leaking into default snippet-free outputs (`scan_facts.json` metadata/summaries or `evidence_room_report.html`), or a PEM private key body / documented pattern leaking under `--include-snippets`. (Note: Aegis-Prep uses a limited pattern set and is not a general-purpose secret scanner; see [`KNOWN_LIMITATIONS.md`](https://github.com/aegis-prep/aegis-prep/blob/main/KNOWN_LIMITATIONS.md).)
+2. **False `PATTERN_FOUND` Bypass (Jidoka Failure)**: Within the static detection scope documented in [`README.md`](https://github.com/aegis-prep/aegis-prep/blob/main/README.md) and [`KNOWN_LIMITATIONS.md`](https://github.com/aegis-prep/aegis-prep/blob/main/KNOWN_LIMITATIONS.md), an input or non-production path that causes a rule to emit `PATTERN_FOUND` contrary to its documented logic. Bypasses already listed in `KNOWN_LIMITATIONS.md` should be filed as normal public GitHub Issues rather than security advisories.
 3. **Local-Only Boundary Violation**: Any code path that opens a network connection or transmits raw files, code snippets, or telemetry. Aegis-Prep has no network code; any such path is a defect.
 4. **Standalone HTML XSS or External Resource Leakage**: Any injection vector in `evidence_room_report.html` or unintended external network/CDN reference.
 

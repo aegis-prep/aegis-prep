@@ -104,6 +104,9 @@ def build_html_report(
     skipped_binary_count = int(scan.stats.get("binary_files_skipped_count", 0))
     skipped_utf16_count = int(scan.stats.get("skipped_utf16_files_count", 0))
     parse_failed_count = int(scan.stats.get("parse_failed_files_count", 0))
+    truncated_lines_count = int(scan.stats.get("truncated_lines_count", 0))
+    unreadable_files_count = int(scan.stats.get("unreadable_files_count", 0))
+    excluded_dirs_count = int(scan.stats.get("excluded_dirs_count", 0))
     mode_badge = "OFFLINE DETERMINISTIC"
 
     categories = sorted({q.category for q in evaluated})
@@ -1521,7 +1524,10 @@ def build_html_report(
         <span>Skipped (&gt;2 MiB): {skipped_large_count}</span>
         <span>Skipped (binary): {skipped_binary_count}</span>
         <span>Skipped (UTF-16): {skipped_utf16_count}</span>
-        <span>Parse failed (Python): {parse_failed_count}</span>
+        <span>Parse failed: {parse_failed_count}</span>
+        <span>Truncated lines (&gt;20k chars): {truncated_lines_count}</span>
+        <span>Unreadable files: {unreadable_files_count}</span>
+        <span>Excluded dirs: {excluded_dirs_count}</span>
         {git_tracking_note}
       </div>
     </section>

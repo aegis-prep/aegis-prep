@@ -546,7 +546,7 @@
         <a href="#architecture">Local-Only Architecture</a>
         <a href="#quickstart">Quickstart</a>
         <a href="https://github.com/aegis-prep/aegis-prep" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <span class="version-pill">v0.1.1 · Apache-2.0</span>
+        <span class="version-pill">v0.1.2 · Apache-2.0</span>
       </div>
     </nav>
 
@@ -590,7 +590,7 @@
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 57.9%;"></div></div>
             <div class="demo-stats">
               <span>8 files</span>
-              <span>30 facts</span>
+              <span>32 facts</span>
               <span>10 SDK entries</span>
               <span>1 synthetic secret masked</span>
             </div>
@@ -605,11 +605,11 @@
               <span class="demo-ratio">3 / 30 MATCHED</span>
             </div>
             <h3>modelcontextprotocol/servers</h3>
-            <p>Unaffiliated static scan of MCP reference servers. Matches <code>AP-03</code> (SDK inventory), <code>AP-17</code> (non-root Dockerfiles), and <code>AP-18</code> (explicit version tags), while honestly halting <code>AP-07</code> (38/79 tools) and <code>AP-08</code> (48/79 tools) on partial coverage.</p>
+            <p>Unaffiliated static scan of MCP reference servers. Matches <code>AP-03</code> (SDK inventory: 16 cataloged, 47 unclassified), <code>AP-17</code> (non-root Dockerfiles), and <code>AP-18</code> (explicit version tags), while honestly halting <code>AP-07</code> (37/78 tools) and <code>AP-08</code> (48/78 tools) on partial coverage.</p>
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 10.0%;"></div></div>
             <div class="demo-stats">
               <span>533 files</span>
-              <span>157 facts</span>
+              <span>156 facts</span>
               <span>16 SDK entries</span>
               <span>309 non-prod isolated</span>
             </div>
@@ -617,20 +617,20 @@
           <span class="demo-cta">Open Evidence Room &rarr;</span>
         </a>
 
-        <a class="demo-card" href="./demos/gpt-researcher.html">
+        <a class="demo-card honesty" href="./demos/gpt-researcher.html">
           <div>
             <div class="demo-top">
               <span class="demo-tag">Live OSS · Commit 972de01cdb27</span>
-              <span class="demo-ratio">1 / 30 MATCHED</span>
+              <span class="demo-ratio">0 / 30 MATCHED · 30 ANDON STOP</span>
             </div>
             <h3>assafelovic/gpt-researcher</h3>
-            <p>Unaffiliated static scan of a multi-LLM FastAPI + Terraform project. Matches <code>AP-04</code> while halting 29/30 controls (including unlisted <code>langchain_aws</code> import on <code>AP-03</code>, mixed LLM routing, and floating <code>node:slim</code> base images) and masking 3 presigned URL signatures.</p>
-            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 3.3%;"></div></div>
+            <p>Unaffiliated static scan of a multi-LLM FastAPI + Terraform project. Halts all 30 starter controls (including unlisted SDK imports on <code>AP-03</code>, non-empty env fallback and 52 truncated lines on <code>AP-04</code>, mixed LLM routing, and floating <code>node:slim</code> base images).</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 0.0%;"></div></div>
             <div class="demo-stats">
               <span>949 files</span>
-              <span>59 facts</span>
+              <span>68 facts</span>
               <span>21 SDK entries</span>
-              <span>3 large · 58 binary skipped</span>
+              <span>494 non-prod · 52 trunc lines</span>
             </div>
           </div>
           <span class="demo-cta">Open Evidence Room &rarr;</span>
@@ -643,13 +643,13 @@
               <span class="demo-ratio">2 / 30 MATCHED · 28 ANDON STOP</span>
             </div>
             <h3>openai/openai-agents-python</h3>
-            <p>Unaffiliated static scan of a pure Python SDK with 1,448 test, example, and doc files. Isolates all non-production paths from positive claims and halts 28 of 30 starter controls as <strong>ANDON STOP</strong>.</p>
+            <p>Unaffiliated static scan of a pure Python SDK with 1,454 test, example, and doc files. Isolates all non-production paths from positive claims, reports 7 cataloged SDKs (59 unclassified packages), and halts 28 of 30 starter controls as <strong>ANDON STOP</strong>.</p>
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 6.7%;"></div></div>
             <div class="demo-stats">
               <span>1,817 files</span>
-              <span>92 facts</span>
+              <span>158 facts</span>
               <span>7 SDK entries</span>
-              <span>1,448 non-prod · 9 binary · 1 symlink</span>
+              <span>1,454 non-prod · 9 binary · 1 symlink</span>
             </div>
           </div>
           <span class="demo-cta">Inspect Honest Andon Stops &rarr;</span>

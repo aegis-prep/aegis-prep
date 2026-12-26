@@ -26,7 +26,7 @@ body:
     id: version
     attributes:
       label: Aegis-Prep Version & Environment
-      placeholder: "e.g., aegis-prep 0.1.1 | Python 3.12 | Ubuntu 24.04 / macOS 15"
+      placeholder: "e.g., aegis-prep 0.1.2 | Python 3.12 | Ubuntu 24.04 / macOS 15"
     validations:
       required: true
 

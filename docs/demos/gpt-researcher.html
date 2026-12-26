@@ -1162,7 +1162,7 @@
         </div>
         <div class="meta-cell">
           <div class="meta-label">Scanned At (UTC)</div>
-          <div class="meta-value">2026-12-26T09:36:33Z · 949 files</div>
+          <div class="meta-value">2026-12-26T12:53:59Z · 949 files</div>
         </div>
         <div class="meta-cell">
           <div class="meta-label">SHA-256 Manifest</div>
@@ -1184,11 +1184,14 @@
       </div>
       <div class="scope-metrics">
         <span>Scanned: 949</span>
-        <span>Non-production isolated: 484</span>
+        <span>Non-production isolated: 494</span>
         <span>Skipped (&gt;2 MiB): 3</span>
         <span>Skipped (binary): 58</span>
         <span>Skipped (UTF-16): 0</span>
-        <span>Parse failed (Python): 0</span>
+        <span>Parse failed: 0</span>
+        <span>Truncated lines (&gt;20k chars): 52</span>
+        <span>Unreadable files: 0</span>
+        <span>Excluded dirs: 1</span>
         <span>Untracked/ignored files: 0 (excluded from positive matches)</span>
       </div>
     </section>
@@ -1200,24 +1203,24 @@
           <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="Pattern Match Donut Chart">
             <circle cx="66" cy="66" r="54.0" fill="none" stroke="#1e293b" stroke-width="14" />
             <circle cx="66" cy="66" r="54.0" fill="none" stroke="#f59e0b" stroke-width="14"
-                    stroke-dasharray="327.98 339.29"
-                    stroke-dashoffset="-11.31"
+                    stroke-dasharray="339.29 339.29"
+                    stroke-dashoffset="-0.00"
                     transform="rotate(-90 66 66)" />
             <circle cx="66" cy="66" r="54.0" fill="none" stroke="#10b981" stroke-width="14"
-                    stroke-dasharray="11.31 339.29"
+                    stroke-dasharray="0.00 339.29"
                     stroke-dashoffset="0"
                     transform="rotate(-90 66 66)" />
-            <text x="66" y="63" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700">3%</text>
+            <text x="66" y="63" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700">0%</text>
             <text x="66" y="80" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">MATCHED</text>
           </svg>
           <div class="donut-legend">
             <div class="legend-item">
               <span class="legend-dot"><span class="dot dot-emerald"></span>Pattern Found</span>
-              <strong>1 (3.3%)</strong>
+              <strong>0 (0.0%)</strong>
             </div>
             <div class="legend-item">
               <span class="legend-dot"><span class="dot dot-amber"></span>Andon Stop</span>
-              <strong>29 (96.7%)</strong>
+              <strong>30 (100.0%)</strong>
             </div>
             <div class="legend-item">
               <span class="legend-dot">Total Questions</span>
@@ -1231,15 +1234,15 @@
         <h2 class="panel-title">Scan Summary</h2>
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-num emerald">1</div>
+            <div class="kpi-num emerald">0</div>
             <div class="kpi-lbl">PATTERN FOUND IN CODE</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num amber">29</div>
+            <div class="kpi-num amber">30</div>
             <div class="kpi-lbl">ACTION REQUIRED (ANDON STOP)</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num sky">59</div>
+            <div class="kpi-num sky">68</div>
             <div class="kpi-lbl">Extracted AST / IaC Facts</div>
           </div>
           <div class="kpi-card">
@@ -1247,16 +1250,16 @@
             <div class="kpi-lbl">Detected third-party SDKs</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num">4</div>
+            <div class="kpi-num">6</div>
             <div class="kpi-lbl">Secret Tokens Auto-Redacted</div>
           </div>
         </div>
         <div class="progress-bar" aria-hidden="true">
-          <div class="progress-pattern" style="width: 3.3%"></div>
+          <div class="progress-pattern" style="width: 0.0%"></div>
         </div>
         <div class="progress-caption">
-          <span>Pattern Found in Code: 1/30</span>
-          <span>Human Action Required (Andon Stop): 29/30</span>
+          <span>Pattern Found in Code: 0/30</span>
+          <span>Human Action Required (Andon Stop): 30/30</span>
         </div>
       </div>
     </section>
@@ -1323,8 +1326,8 @@
           </select>
           <div class="pill-filter" role="group" aria-label="Filter by status">
             <button type="button" class="filter-btn active" data-status-filter="ALL" aria-pressed="true">All (30)</button>
-            <button type="button" class="filter-btn" data-status-filter="PATTERN_FOUND" aria-pressed="false">Pattern Found (1)</button>
-            <button type="button" class="filter-btn" data-status-filter="ANDON_STOP" aria-pressed="false">Andon Stop (29)</button>
+            <button type="button" class="filter-btn" data-status-filter="PATTERN_FOUND" aria-pressed="false">Pattern Found (0)</button>
+            <button type="button" class="filter-btn" data-status-filter="ANDON_STOP" aria-pressed="false">Andon Stop (30)</button>
           </div>
         </div>
       </div>
@@ -1335,7 +1338,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-01 ai &amp; llm governance does the application disable upstream llm provider training and opt out of data storage/retention on inference calls? [human action required] data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. related code signals (for human review only): `deep_agents/breadth_benchmark.py:169` (fact-llm-001), `deep_agents/hybrid_benchmark.py:175` (fact-llm-002), `deep_agents/recency_benchmark.py:274` (fact-llm-003), `deep_agents/report_benchmark.py:164` (fact-llm-004), +19 additional citations. llm_zdr_opt_out deep_agents/breadth_benchmark.py deep_agents/hybrid_benchmark.py deep_agents/recency_benchmark.py deep_agents/report_benchmark.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/image/image_generator.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-004 fact-llm-005 fact-llm-006 fact-llm-007 fact-llm-008 fact-llm-009 fact-llm-010 fact-llm-011 fact-llm-012 fact-llm-013 fact-llm-014 fact-llm-015 fact-llm-016 fact-llm-017 fact-llm-018 fact-llm-019 fact-llm-020 fact-llm-021 fact-llm-022 fact-llm-025">
+                     data-search="ap-01 ai &amp; llm governance does the application disable upstream llm provider training and opt out of data storage/retention on inference calls? [human action required] data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. related code signals (for human review only): `deep_agents/breadth_benchmark.py:38` (fact-llm-001), `deep_agents/breadth_benchmark.py:169` (fact-llm-002), `deep_agents/hybrid_benchmark.py:56` (fact-llm-003), `deep_agents/hybrid_benchmark.py:175` (fact-llm-004), +26 additional citations. llm_zdr_opt_out deep_agents/breadth_benchmark.py deep_agents/breadth_benchmark.py deep_agents/hybrid_benchmark.py deep_agents/hybrid_benchmark.py deep_agents/recency_benchmark.py deep_agents/recency_benchmark.py deep_agents/report_benchmark.py deep_agents/report_benchmark.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/image/image_generator.py gpt_researcher/memory/embeddings.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-004 fact-llm-005 fact-llm-006 fact-llm-007 fact-llm-008 fact-llm-009 fact-llm-010 fact-llm-011 fact-llm-012 fact-llm-013 fact-llm-014 fact-llm-015 fact-llm-016 fact-llm-017 fact-llm-018 fact-llm-019 fact-llm-020 fact-llm-021 fact-llm-022 fact-llm-023 fact-llm-024 fact-llm-025 fact-llm-026 fact-llm-027 fact-llm-028 fact-llm-031 fact-llm-032">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-01</span>
@@ -1348,9 +1351,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `deep_agents/breadth_benchmark.py:169` (FACT-LLM-001), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-002), `deep_agents/recency_benchmark.py:274` (FACT-LLM-003), `deep_agents/report_benchmark.py:164` (FACT-LLM-004), +19 additional citations.">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `deep_agents/breadth_benchmark.py:38` (FACT-LLM-001), `deep_agents/breadth_benchmark.py:169` (FACT-LLM-002), `deep_agents/hybrid_benchmark.py:56` (FACT-LLM-003), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-004), +26 additional citations.">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): <code class="inline-code">deep_agents/breadth_benchmark.py:169</code> (FACT-LLM-001), <code class="inline-code">deep_agents/hybrid_benchmark.py:175</code> (FACT-LLM-002), <code class="inline-code">deep_agents/recency_benchmark.py:274</code> (FACT-LLM-003), <code class="inline-code">deep_agents/report_benchmark.py:164</code> (FACT-LLM-004), +19 additional citations.</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): <code class="inline-code">deep_agents/breadth_benchmark.py:38</code> (FACT-LLM-001), <code class="inline-code">deep_agents/breadth_benchmark.py:169</code> (FACT-LLM-002), <code class="inline-code">deep_agents/hybrid_benchmark.py:56</code> (FACT-LLM-003), <code class="inline-code">deep_agents/hybrid_benchmark.py:175</code> (FACT-LLM-004), +26 additional citations.</p>
               </div>
               
             <div class="andon-box">
@@ -1360,12 +1363,27 @@
             
               
             <div class="evidence-block">
-              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (23)</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (30)</div>
               
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
                       <span class="fact-id">FACT-LLM-001</span>
+                      <span class="file-loc">deep_agents/breadth_benchmark.py:38</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: b9fdbb3961507153b908f93cebe561626e99f91b7a3effa7ccf623a45ba4ec27">file:b9fdbb396150</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-002</span>
                       <span class="file-loc">deep_agents/breadth_benchmark.py:169</span>
                       
                     </div>
@@ -1380,7 +1398,22 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-002</span>
+                      <span class="fact-id">FACT-LLM-003</span>
+                      <span class="file-loc">deep_agents/hybrid_benchmark.py:56</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 086f9cc6566f32f2e5900045706db8282ab04e533fa2c11ed0996b440f52327a">file:086f9cc6566f</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-004</span>
                       <span class="file-loc">deep_agents/hybrid_benchmark.py:175</span>
                       
                     </div>
@@ -1395,7 +1428,22 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-003</span>
+                      <span class="fact-id">FACT-LLM-005</span>
+                      <span class="file-loc">deep_agents/recency_benchmark.py:42</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: b93599f9e0eb87eb13af4f39648a0e386b703712ee6e8647f232181d1e1d63ce">file:b93599f9e0eb</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-006</span>
                       <span class="file-loc">deep_agents/recency_benchmark.py:274</span>
                       
                     </div>
@@ -1410,7 +1458,22 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-004</span>
+                      <span class="fact-id">FACT-LLM-007</span>
+                      <span class="file-loc">deep_agents/report_benchmark.py:44</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: d5c5730e7345be729b6485a528fe018d8845208d6a2c4fdde0c477ac1070f1e6">file:d5c5730e7345</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-008</span>
                       <span class="file-loc">deep_agents/report_benchmark.py:164</span>
                       
                     </div>
@@ -1425,7 +1488,37 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-005</span>
+                      <span class="fact-id">FACT-LLM-009</span>
+                      <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:213</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 89e380b8ed486ba4bd8853581385a3db4e14c45fa9d3d5ef9169448910780965">file:89e380b8ed48</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code (11 import lines).</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-010</span>
+                      <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:226</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 89e380b8ed486ba4bd8853581385a3db4e14c45fa9d3d5ef9169448910780965">file:89e380b8ed48</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_anthropic</code> imported in production code (2 import lines).</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-011</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:223</span>
                       
                     </div>
@@ -1440,7 +1533,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-006</span>
+                      <span class="fact-id">FACT-LLM-012</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:228</span>
                       
                     </div>
@@ -1455,7 +1548,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-007</span>
+                      <span class="fact-id">FACT-LLM-013</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:237</span>
                       
                     </div>
@@ -1470,7 +1563,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-008</span>
+                      <span class="fact-id">FACT-LLM-014</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:247</span>
                       
                     </div>
@@ -1485,7 +1578,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-009</span>
+                      <span class="fact-id">FACT-LLM-015</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:252</span>
                       
                     </div>
@@ -1500,7 +1593,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-010</span>
+                      <span class="fact-id">FACT-LLM-016</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:303</span>
                       
                     </div>
@@ -1515,7 +1608,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-011</span>
+                      <span class="fact-id">FACT-LLM-017</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:308-311</span>
                       
                     </div>
@@ -1530,7 +1623,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-012</span>
+                      <span class="fact-id">FACT-LLM-018</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:321-324</span>
                       
                     </div>
@@ -1545,7 +1638,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-013</span>
+                      <span class="fact-id">FACT-LLM-019</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:329-332</span>
                       
                     </div>
@@ -1560,7 +1653,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-014</span>
+                      <span class="fact-id">FACT-LLM-020</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:337</span>
                       
                     </div>
@@ -1575,7 +1668,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-015</span>
+                      <span class="fact-id">FACT-LLM-021</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:357-362</span>
                       
                     </div>
@@ -1590,7 +1683,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-016</span>
+                      <span class="fact-id">FACT-LLM-022</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:366-370</span>
                       
                     </div>
@@ -1605,7 +1698,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-017</span>
+                      <span class="fact-id">FACT-LLM-023</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:375-378</span>
                       
                     </div>
@@ -1620,7 +1713,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-018</span>
+                      <span class="fact-id">FACT-LLM-024</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:383-386</span>
                       
                     </div>
@@ -1635,7 +1728,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-019</span>
+                      <span class="fact-id">FACT-LLM-025</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:391-394</span>
                       
                     </div>
@@ -1650,7 +1743,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-020</span>
+                      <span class="fact-id">FACT-LLM-026</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:401-404</span>
                       
                     </div>
@@ -1665,7 +1758,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-021</span>
+                      <span class="fact-id">FACT-LLM-027</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:411-415</span>
                       
                     </div>
@@ -1680,9 +1773,9 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-022</span>
+                      <span class="fact-id">FACT-LLM-028</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:421-424</span>
-                      
+                      <span class="redaction-pill">1 secret(s) redacted</span>
                     </div>
                     <div class="hash-meta">
                       <span title="File SHA-256: 89e380b8ed486ba4bd8853581385a3db4e14c45fa9d3d5ef9169448910780965">file:89e380b8ed48</span> 
@@ -1695,7 +1788,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-025</span>
+                      <span class="fact-id">FACT-LLM-031</span>
                       <span class="file-loc">gpt_researcher/llm_provider/image/image_generator.py:81</span>
                       
                     </div>
@@ -1707,6 +1800,21 @@
                   
                 </div>
                 
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-032</span>
+                      <span class="file-loc">gpt_researcher/memory/embeddings.py:92</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 7b7824fe6fd78552e9a78a07329cd1cb01ba7ad200db756d806f5022c2427aae">file:7b7824fe6fd7</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code (6 import lines).</div>
+                  
+                </div>
+                
             </div>
             
             </article>
@@ -1714,7 +1822,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-02 ai &amp; llm governance are llm api calls routed through enterprise-managed cloud ai endpoints (such as aws bedrock, google cloud vertex ai, or azure openai)? [human action required] mixed llm routing detected: direct commercial/custom llm clients or direct llm http api endpoints coexist alongside cloud ai sdks; static code cannot confirm all traffic uses managed cloud endpoints. flagged evidence: `deep_agents/breadth_benchmark.py:169` (fact-llm-001), `deep_agents/hybrid_benchmark.py:175` (fact-llm-002), `deep_agents/recency_benchmark.py:274` (fact-llm-003), `deep_agents/report_benchmark.py:164` (fact-llm-004), +19 additional citations. llm_enterprise_endpoint deep_agents/breadth_benchmark.py deep_agents/hybrid_benchmark.py deep_agents/recency_benchmark.py deep_agents/report_benchmark.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/image/image_generator.py gpt_researcher/memory/embeddings.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-004 fact-llm-005 fact-llm-006 fact-llm-009 fact-llm-011 fact-llm-012 fact-llm-013 fact-llm-014 fact-llm-015 fact-llm-016 fact-llm-017 fact-llm-018 fact-llm-019 fact-llm-020 fact-llm-021 fact-llm-022 fact-llm-023 fact-llm-024 fact-llm-025 fact-llm-026 fact-llm-007 fact-llm-008 fact-llm-010">
+                     data-search="ap-02 ai &amp; llm governance are llm api calls routed through enterprise-managed cloud ai endpoints (such as aws bedrock, google cloud vertex ai, or azure openai)? [human action required] mixed llm routing detected: direct commercial/custom llm sdk imports/clients, direct llm http api endpoints, or python ast parse failures block static confirmation. flagged evidence: `deep_agents/breadth_benchmark.py:38` (fact-llm-001), `deep_agents/breadth_benchmark.py:169` (fact-llm-002), `deep_agents/hybrid_benchmark.py:56` (fact-llm-003), `deep_agents/hybrid_benchmark.py:175` (fact-llm-004), +26 additional citations. llm_enterprise_endpoint deep_agents/breadth_benchmark.py deep_agents/breadth_benchmark.py deep_agents/hybrid_benchmark.py deep_agents/hybrid_benchmark.py deep_agents/recency_benchmark.py deep_agents/recency_benchmark.py deep_agents/report_benchmark.py deep_agents/report_benchmark.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/image/image_generator.py gpt_researcher/memory/embeddings.py gpt_researcher/memory/embeddings.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py gpt_researcher/llm_provider/generic/base.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-004 fact-llm-005 fact-llm-006 fact-llm-007 fact-llm-008 fact-llm-009 fact-llm-010 fact-llm-011 fact-llm-012 fact-llm-015 fact-llm-017 fact-llm-018 fact-llm-019 fact-llm-020 fact-llm-021 fact-llm-022 fact-llm-023 fact-llm-024 fact-llm-025 fact-llm-026 fact-llm-027 fact-llm-028 fact-llm-029 fact-llm-030 fact-llm-031 fact-llm-032 fact-llm-033 fact-llm-013 fact-llm-014 fact-llm-016">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-02</span>
@@ -1727,9 +1835,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints. Flagged evidence: `deep_agents/breadth_benchmark.py:169` (FACT-LLM-001), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-002), `deep_agents/recency_benchmark.py:274` (FACT-LLM-003), `deep_agents/report_benchmark.py:164` (FACT-LLM-004), +19 additional citations.">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation. Flagged evidence: `deep_agents/breadth_benchmark.py:38` (FACT-LLM-001), `deep_agents/breadth_benchmark.py:169` (FACT-LLM-002), `deep_agents/hybrid_benchmark.py:56` (FACT-LLM-003), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-004), +26 additional citations.">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints. Flagged evidence: <code class="inline-code">deep_agents/breadth_benchmark.py:169</code> (FACT-LLM-001), <code class="inline-code">deep_agents/hybrid_benchmark.py:175</code> (FACT-LLM-002), <code class="inline-code">deep_agents/recency_benchmark.py:274</code> (FACT-LLM-003), <code class="inline-code">deep_agents/report_benchmark.py:164</code> (FACT-LLM-004), +19 additional citations.</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation. Flagged evidence: <code class="inline-code">deep_agents/breadth_benchmark.py:38</code> (FACT-LLM-001), <code class="inline-code">deep_agents/breadth_benchmark.py:169</code> (FACT-LLM-002), <code class="inline-code">deep_agents/hybrid_benchmark.py:56</code> (FACT-LLM-003), <code class="inline-code">deep_agents/hybrid_benchmark.py:175</code> (FACT-LLM-004), +26 additional citations.</p>
               </div>
               
             <div class="andon-box">
@@ -1739,12 +1847,27 @@
             
               
             <div class="evidence-block">
-              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (26)</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (33)</div>
               
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
                       <span class="fact-id">FACT-LLM-001</span>
+                      <span class="file-loc">deep_agents/breadth_benchmark.py:38</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: b9fdbb3961507153b908f93cebe561626e99f91b7a3effa7ccf623a45ba4ec27">file:b9fdbb396150</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-002</span>
                       <span class="file-loc">deep_agents/breadth_benchmark.py:169</span>
                       
                     </div>
@@ -1759,7 +1882,22 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-002</span>
+                      <span class="fact-id">FACT-LLM-003</span>
+                      <span class="file-loc">deep_agents/hybrid_benchmark.py:56</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 086f9cc6566f32f2e5900045706db8282ab04e533fa2c11ed0996b440f52327a">file:086f9cc6566f</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-004</span>
                       <span class="file-loc">deep_agents/hybrid_benchmark.py:175</span>
                       
                     </div>
@@ -1774,7 +1912,22 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-003</span>
+                      <span class="fact-id">FACT-LLM-005</span>
+                      <span class="file-loc">deep_agents/recency_benchmark.py:42</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: b93599f9e0eb87eb13af4f39648a0e386b703712ee6e8647f232181d1e1d63ce">file:b93599f9e0eb</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-006</span>
                       <span class="file-loc">deep_agents/recency_benchmark.py:274</span>
                       
                     </div>
@@ -1789,7 +1942,22 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-004</span>
+                      <span class="fact-id">FACT-LLM-007</span>
+                      <span class="file-loc">deep_agents/report_benchmark.py:44</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: d5c5730e7345be729b6485a528fe018d8845208d6a2c4fdde0c477ac1070f1e6">file:d5c5730e7345</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-008</span>
                       <span class="file-loc">deep_agents/report_benchmark.py:164</span>
                       
                     </div>
@@ -1804,7 +1972,37 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-005</span>
+                      <span class="fact-id">FACT-LLM-009</span>
+                      <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:213</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 89e380b8ed486ba4bd8853581385a3db4e14c45fa9d3d5ef9169448910780965">file:89e380b8ed48</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code (11 import lines).</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-010</span>
+                      <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:226</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 89e380b8ed486ba4bd8853581385a3db4e14c45fa9d3d5ef9169448910780965">file:89e380b8ed48</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_anthropic</code> imported in production code (2 import lines).</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-011</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:223</span>
                       
                     </div>
@@ -1819,7 +2017,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-006</span>
+                      <span class="fact-id">FACT-LLM-012</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:228</span>
                       
                     </div>
@@ -1834,7 +2032,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-009</span>
+                      <span class="fact-id">FACT-LLM-015</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:252</span>
                       
                     </div>
@@ -1849,7 +2047,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-011</span>
+                      <span class="fact-id">FACT-LLM-017</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:308-311</span>
                       
                     </div>
@@ -1864,7 +2062,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-012</span>
+                      <span class="fact-id">FACT-LLM-018</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:321-324</span>
                       
                     </div>
@@ -1879,7 +2077,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-013</span>
+                      <span class="fact-id">FACT-LLM-019</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:329-332</span>
                       
                     </div>
@@ -1894,7 +2092,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-014</span>
+                      <span class="fact-id">FACT-LLM-020</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:337</span>
                       
                     </div>
@@ -1909,7 +2107,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-015</span>
+                      <span class="fact-id">FACT-LLM-021</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:357-362</span>
                       
                     </div>
@@ -1924,7 +2122,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-016</span>
+                      <span class="fact-id">FACT-LLM-022</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:366-370</span>
                       
                     </div>
@@ -1939,7 +2137,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-017</span>
+                      <span class="fact-id">FACT-LLM-023</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:375-378</span>
                       
                     </div>
@@ -1954,7 +2152,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-018</span>
+                      <span class="fact-id">FACT-LLM-024</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:383-386</span>
                       
                     </div>
@@ -1969,7 +2167,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-019</span>
+                      <span class="fact-id">FACT-LLM-025</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:391-394</span>
                       
                     </div>
@@ -1984,7 +2182,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-020</span>
+                      <span class="fact-id">FACT-LLM-026</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:401-404</span>
                       
                     </div>
@@ -1999,7 +2197,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-021</span>
+                      <span class="fact-id">FACT-LLM-027</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:411-415</span>
                       
                     </div>
@@ -2014,9 +2212,9 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-022</span>
+                      <span class="fact-id">FACT-LLM-028</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:421-424</span>
-                      
+                      <span class="redaction-pill">1 secret(s) redacted</span>
                     </div>
                     <div class="hash-meta">
                       <span title="File SHA-256: 89e380b8ed486ba4bd8853581385a3db4e14c45fa9d3d5ef9169448910780965">file:89e380b8ed48</span> 
@@ -2029,7 +2227,7 @@
                 <div class="citation-item sig-warning">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-023</span>
+                      <span class="fact-id">FACT-LLM-029</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:321</span>
                       
                     </div>
@@ -2044,7 +2242,7 @@
                 <div class="citation-item sig-warning">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-024</span>
+                      <span class="fact-id">FACT-LLM-030</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:357</span>
                       
                     </div>
@@ -2059,7 +2257,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-025</span>
+                      <span class="fact-id">FACT-LLM-031</span>
                       <span class="file-loc">gpt_researcher/llm_provider/image/image_generator.py:81</span>
                       
                     </div>
@@ -2071,10 +2269,25 @@
                   
                 </div>
                 
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-032</span>
+                      <span class="file-loc">gpt_researcher/memory/embeddings.py:92</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 7b7824fe6fd78552e9a78a07329cd1cb01ba7ad200db756d806f5022c2427aae">file:7b7824fe6fd7</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">langchain_openai</code> imported in production code (6 import lines).</div>
+                  
+                </div>
+                
                 <div class="citation-item sig-warning">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-026</span>
+                      <span class="fact-id">FACT-LLM-033</span>
                       <span class="file-loc">gpt_researcher/memory/embeddings.py:206</span>
                       
                     </div>
@@ -2089,7 +2302,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-007</span>
+                      <span class="fact-id">FACT-LLM-013</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:237</span>
                       
                     </div>
@@ -2104,7 +2317,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-008</span>
+                      <span class="fact-id">FACT-LLM-014</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:247</span>
                       
                     </div>
@@ -2119,7 +2332,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-010</span>
+                      <span class="fact-id">FACT-LLM-016</span>
                       <span class="file-loc">gpt_researcher/llm_provider/generic/base.py:303</span>
                       
                     </div>
@@ -2244,35 +2457,55 @@
             
             </article>
             
-            <article class="q-card status-pattern"
-                     data-status="PATTERN_FOUND"
+            <article class="q-card status-andon"
+                     data-status="ANDON_STOP"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-04 ai &amp; llm governance are llm provider api keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code? environment/secrets-manager lookup patterns were detected with no matching hardcoded credential patterns in the scanned files. key controls: no matching credential patterns, 58 environment/secrets lookup(s). pattern at scan-level (fact-sec-001). secret_hygiene  fact-sec-001">
+                     data-search="ap-04 ai &amp; llm governance are llm provider api keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code? [human action required] an environment variable lookup with a secret-like name specifies a non-empty literal default value. secret scan coverage was incomplete due to truncated long lines (&gt;20,000 chars) or unreadable files. flagged evidence: `gpt_researcher/memory/embeddings.py:96` (fact-sec-001), scan-level (fact-sec-002). secret_hygiene gpt_researcher/memory/embeddings.py   fact-sec-001 fact-sec-002 fact-sec-003">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-04</span>
                   <span class="cat-chip">AI &amp; LLM Governance</span>
                   <span class="rule-chip">SECRET_HYGIENE</span>
                 </div>
-                <span class="status-pill status-pattern">PATTERN FOUND IN CODE</span>
+                <span class="status-pill status-andon">ACTION REQUIRED (ANDON STOP)</span>
               </div>
               <h3 class="q-title">Are LLM provider API keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code?</h3>
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="Environment/secrets-manager lookup patterns were detected with no matching hardcoded credential patterns in the scanned files. Key controls: no matching credential patterns, 58 environment/secrets lookup(s). Pattern at scan-level (FACT-SEC-001).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] An environment variable lookup with a secret-like name specifies a non-empty literal default value. Secret scan coverage was incomplete due to truncated long lines (&gt;20,000 chars) or unreadable files. Flagged evidence: `gpt_researcher/memory/embeddings.py:96` (FACT-SEC-001), scan-level (FACT-SEC-002).">Copy Response</button>
                 </div>
-                <p class="answer-text">Environment/secrets-manager lookup patterns were detected with no matching hardcoded credential patterns in the scanned files. Key controls: no matching credential patterns, 58 environment/secrets lookup(s). Pattern at scan-level (FACT-SEC-001).</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] An environment variable lookup with a secret-like name specifies a non-empty literal default value. Secret scan coverage was incomplete due to truncated long lines (&gt;20,000 chars) or unreadable files. Flagged evidence: <code class="inline-code">gpt_researcher/memory/embeddings.py:96</code> (FACT-SEC-001), scan-level (FACT-SEC-002).</p>
               </div>
               
+            <div class="andon-box">
+              <div class="andon-title">Human Action Checklist to Clear Andon Stop</div>
+              <ul><li>Confirm whether the non-empty environment default value is a benign placeholder, or remove the default value so missing credentials fail explicitly.</li><li>Inspect truncated lines and unreadable files manually (or run a dedicated secret scanner) to confirm no credentials are present.</li></ul>
+            </div>
+            
               
             <div class="evidence-block">
-              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (1)</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (3)</div>
               
-                <div class="citation-item sig-positive">
+                <div class="citation-item sig-warning">
                   <div class="citation-head">
                     <div class="citation-left">
                       <span class="fact-id">FACT-SEC-001</span>
+                      <span class="file-loc">gpt_researcher/memory/embeddings.py:96</span>
+                      <span class="redaction-pill">1 secret(s) redacted</span>
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 7b7824fe6fd78552e9a78a07329cd1cb01ba7ad200db756d806f5022c2427aae">file:7b7824fe6fd7</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Secret environment lookup <code class="inline-code">OPENAI_API_KEY</code> includes a non-empty literal fallback value.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-warning">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-SEC-002</span>
                       <span class="file-loc">Scan-level fact (repository manifest)</span>
                       
                     </div>
@@ -2280,7 +2513,22 @@
                       <span title="Manifest SHA-256: a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f">manifest:a4193d7fb39f</span>
                     </div>
                   </div>
-                  <div class="ast-summary">No hardcoded credential patterns matched across 949 scanned files, with 58 environment/secrets-manager lookups. (3 file(s) &gt;2 MiB skipped; inspect stats.)</div>
+                  <div class="ast-summary">Incomplete secret scan coverage (52 truncated line(s) &gt;20000 chars across 19 file(s), 0 unreadable file(s)); AP-04 halted.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-positive">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-SEC-003</span>
+                      <span class="file-loc">Scan-level fact (repository manifest)</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="Manifest SHA-256: a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f">manifest:a4193d7fb39f</span>
+                    </div>
+                  </div>
+                  <div class="ast-summary">No hardcoded credential patterns matched across 949 scanned files, with 55 environment/secrets-manager lookups. (3 file(s) &gt;2 MiB skipped; inspect stats.)</div>
                   
                 </div>
                 
@@ -2650,7 +2898,7 @@
               
             <div class="andon-box">
               <div class="andon-title">Human Action Checklist to Clear Andon Stop</div>
-              <ul><li>Configure `sse_algorithm = &quot;aws:kms&quot;` (or `aws:kms:dsse`) with KMS keys on S3 buckets and set `storage_encrypted = true` with a KMS key reference on every managed database resource.</li></ul>
+              <ul><li>Configure `sse_algorithm = &quot;aws:kms&quot;` (or `aws:kms:dsse`) with KMS keys on S3 buckets and set `storage_encrypted = true` with a non-empty KMS key reference on every managed database resource.</li></ul>
             </div>
             
               
@@ -2752,7 +3000,7 @@
               
             <div class="andon-box">
               <div class="andon-title">Human Action Checklist to Clear Andon Stop</div>
-              <ul><li>Enable all four `aws_s3_bucket_public_access_block` flags (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`).</li></ul>
+              <ul><li>Enable all four `aws_s3_bucket_public_access_block` flags (`block_public_acls`, `block_public_policy`, `ignore_public_acls`, `restrict_public_buckets`) for every bucket or at the account level.</li></ul>
             </div>
             
               
@@ -2973,7 +3221,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="Infrastructure &amp; Containers"
-                     data-search="ap-18 infrastructure &amp; containers are container base images pinned to explicit version tags or sha-256 digests rather than floating :latest tags? [human action required] one or more dockerfile `from` directives reference floating `:latest`, a flavor-only tag, or omit a version tag/digest. flagged evidence: `dockerfile.fullstack:4` (fact-inf-003). container_pinned_image dockerfile.fullstack dockerfile dockerfile.fullstack backend/dockerfile frontend/nextjs/dockerfile frontend/nextjs/dockerfile frontend/nextjs/dockerfile frontend/nextjs/dockerfile.dev fact-inf-003 fact-inf-001 fact-inf-004 fact-inf-006 fact-inf-010 fact-inf-011 fact-inf-012 fact-inf-014">
+                     data-search="ap-18 infrastructure &amp; containers are container base images pinned to explicit version tags or sha-256 digests rather than floating :latest tags? [human action required] one or more dockerfile image references use `:latest`, a flavor-only tag, an invalid digest, an unresolved `arg` variable, or omit a version tag/digest. flagged evidence: `dockerfile.fullstack:4` (fact-inf-003). container_pinned_image dockerfile.fullstack dockerfile dockerfile.fullstack backend/dockerfile frontend/nextjs/dockerfile frontend/nextjs/dockerfile frontend/nextjs/dockerfile frontend/nextjs/dockerfile.dev fact-inf-003 fact-inf-001 fact-inf-004 fact-inf-006 fact-inf-010 fact-inf-011 fact-inf-012 fact-inf-014">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-18</span>
@@ -2986,9 +3234,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] One or more Dockerfile `FROM` directives reference floating `:latest`, a flavor-only tag, or omit a version tag/digest. Flagged evidence: `Dockerfile.fullstack:4` (FACT-INF-003).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] One or more Dockerfile image references use `:latest`, a flavor-only tag, an invalid digest, an unresolved `ARG` variable, or omit a version tag/digest. Flagged evidence: `Dockerfile.fullstack:4` (FACT-INF-003).">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] One or more Dockerfile <code class="inline-code">FROM</code> directives reference floating <code class="inline-code">:latest</code>, a flavor-only tag, or omit a version tag/digest. Flagged evidence: <code class="inline-code">Dockerfile.fullstack:4</code> (FACT-INF-003).</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] One or more Dockerfile image references use <code class="inline-code">:latest</code>, a flavor-only tag, an invalid digest, an unresolved <code class="inline-code">ARG</code> variable, or omit a version tag/digest. Flagged evidence: <code class="inline-code">Dockerfile.fullstack:4</code> (FACT-INF-003).</p>
               </div>
               
             <div class="andon-box">
@@ -3161,7 +3409,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="Infrastructure &amp; Containers"
-                     data-search="ap-20 infrastructure &amp; containers are network firewalls / security groups configured to prevent unrestricted 0.0.0.0/0 administrative access to ssh or database ports? [human action required] no terraform security group definitions with literal inline ingress blocks were found. network_sg_restricted  ">
+                     data-search="ap-20 infrastructure &amp; containers are network firewalls / security groups configured to prevent unrestricted 0.0.0.0/0 administrative access to ssh or database ports? [human action required] no terraform security group definitions with literal inline ingress blocks were found (or standalone rules/modules are present). network_sg_restricted  ">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-20</span>
@@ -3174,14 +3422,14 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] No Terraform security group definitions with literal inline ingress blocks were found.">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] No Terraform security group definitions with literal inline ingress blocks were found (or standalone rules/modules are present).">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] No Terraform security group definitions with literal inline ingress blocks were found.</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] No Terraform security group definitions with literal inline ingress blocks were found (or standalone rules/modules are present).</p>
               </div>
               
             <div class="andon-box">
               <div class="andon-title">Human Action Checklist to Clear Andon Stop</div>
-              <ul><li>Restrict SSH/database and non-web ingress CIDR ranges to private VPC subnets or bastion/SSM access, and review dynamic/variable-driven ingress blocks manually.</li></ul>
+              <ul><li>Restrict SSH/database and non-web ingress CIDR ranges to private VPC subnets or bastion/SSM access, and review dynamic/variable-driven or non-AWS firewall rules manually.</li></ul>
             </div>
             
               
@@ -3385,7 +3633,7 @@
               
             <div class="andon-box">
               <div class="andon-title">Human Action Checklist to Clear Andon Stop</div>
-              <ul><li>Enable `backup_retention_period` on managed databases and object versioning on critical buckets.</li></ul>
+              <ul><li>Enable `backup_retention_period &gt; 0` on managed databases and `Enabled` object versioning on critical buckets.</li></ul>
             </div>
             
               
@@ -3542,7 +3790,7 @@
 
   <script>
     (function () {
-      const exportRows = [{"id": "AP-01", "category": "AI & LLM Governance", "question": "Does the application disable upstream LLM provider training and opt out of data storage/retention on inference calls?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `deep_agents/breadth_benchmark.py:169` (FACT-LLM-001), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-002), `deep_agents/recency_benchmark.py:274` (FACT-LLM-003), `deep_agents/report_benchmark.py:164` (FACT-LLM-004), +19 additional citations.", "citations": "FACT-LLM-001@deep_agents/breadth_benchmark.py:169-169[sha256:b9fdbb396150]; FACT-LLM-002@deep_agents/hybrid_benchmark.py:175-175[sha256:086f9cc6566f]; FACT-LLM-003@deep_agents/recency_benchmark.py:274-274[sha256:b93599f9e0eb]; FACT-LLM-004@deep_agents/report_benchmark.py:164-164[sha256:d5c5730e7345]; FACT-LLM-005@gpt_researcher/llm_provider/generic/base.py:223-223[sha256:89e380b8ed48]; FACT-LLM-006@gpt_researcher/llm_provider/generic/base.py:228-228[sha256:89e380b8ed48]; FACT-LLM-007@gpt_researcher/llm_provider/generic/base.py:237-237[sha256:89e380b8ed48]; FACT-LLM-008@gpt_researcher/llm_provider/generic/base.py:247-247[sha256:89e380b8ed48]; FACT-LLM-009@gpt_researcher/llm_provider/generic/base.py:252-252[sha256:89e380b8ed48]; FACT-LLM-010@gpt_researcher/llm_provider/generic/base.py:303-303[sha256:89e380b8ed48]; FACT-LLM-011@gpt_researcher/llm_provider/generic/base.py:308-311[sha256:89e380b8ed48]; FACT-LLM-012@gpt_researcher/llm_provider/generic/base.py:321-324[sha256:89e380b8ed48]; FACT-LLM-013@gpt_researcher/llm_provider/generic/base.py:329-332[sha256:89e380b8ed48]; FACT-LLM-014@gpt_researcher/llm_provider/generic/base.py:337-337[sha256:89e380b8ed48]; FACT-LLM-015@gpt_researcher/llm_provider/generic/base.py:357-362[sha256:89e380b8ed48]; FACT-LLM-016@gpt_researcher/llm_provider/generic/base.py:366-370[sha256:89e380b8ed48]; FACT-LLM-017@gpt_researcher/llm_provider/generic/base.py:375-378[sha256:89e380b8ed48]; FACT-LLM-018@gpt_researcher/llm_provider/generic/base.py:383-386[sha256:89e380b8ed48]; FACT-LLM-019@gpt_researcher/llm_provider/generic/base.py:391-394[sha256:89e380b8ed48]; FACT-LLM-020@gpt_researcher/llm_provider/generic/base.py:401-404[sha256:89e380b8ed48]; FACT-LLM-021@gpt_researcher/llm_provider/generic/base.py:411-415[sha256:89e380b8ed48]; FACT-LLM-022@gpt_researcher/llm_provider/generic/base.py:421-424[sha256:89e380b8ed48]; FACT-LLM-025@gpt_researcher/llm_provider/image/image_generator.py:81-81[sha256:8c4d124f3d1a]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-02", "category": "AI & LLM Governance", "question": "Are LLM API calls routed through enterprise-managed cloud AI endpoints (such as AWS Bedrock, Google Cloud Vertex AI, or Azure OpenAI)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints. Flagged evidence: `deep_agents/breadth_benchmark.py:169` (FACT-LLM-001), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-002), `deep_agents/recency_benchmark.py:274` (FACT-LLM-003), `deep_agents/report_benchmark.py:164` (FACT-LLM-004), +19 additional citations.", "citations": "FACT-LLM-001@deep_agents/breadth_benchmark.py:169-169[sha256:b9fdbb396150]; FACT-LLM-002@deep_agents/hybrid_benchmark.py:175-175[sha256:086f9cc6566f]; FACT-LLM-003@deep_agents/recency_benchmark.py:274-274[sha256:b93599f9e0eb]; FACT-LLM-004@deep_agents/report_benchmark.py:164-164[sha256:d5c5730e7345]; FACT-LLM-005@gpt_researcher/llm_provider/generic/base.py:223-223[sha256:89e380b8ed48]; FACT-LLM-006@gpt_researcher/llm_provider/generic/base.py:228-228[sha256:89e380b8ed48]; FACT-LLM-009@gpt_researcher/llm_provider/generic/base.py:252-252[sha256:89e380b8ed48]; FACT-LLM-011@gpt_researcher/llm_provider/generic/base.py:308-311[sha256:89e380b8ed48]; FACT-LLM-012@gpt_researcher/llm_provider/generic/base.py:321-324[sha256:89e380b8ed48]; FACT-LLM-013@gpt_researcher/llm_provider/generic/base.py:329-332[sha256:89e380b8ed48]; FACT-LLM-014@gpt_researcher/llm_provider/generic/base.py:337-337[sha256:89e380b8ed48]; FACT-LLM-015@gpt_researcher/llm_provider/generic/base.py:357-362[sha256:89e380b8ed48]; FACT-LLM-016@gpt_researcher/llm_provider/generic/base.py:366-370[sha256:89e380b8ed48]; FACT-LLM-017@gpt_researcher/llm_provider/generic/base.py:375-378[sha256:89e380b8ed48]; FACT-LLM-018@gpt_researcher/llm_provider/generic/base.py:383-386[sha256:89e380b8ed48]; FACT-LLM-019@gpt_researcher/llm_provider/generic/base.py:391-394[sha256:89e380b8ed48]; FACT-LLM-020@gpt_researcher/llm_provider/generic/base.py:401-404[sha256:89e380b8ed48]; FACT-LLM-021@gpt_researcher/llm_provider/generic/base.py:411-415[sha256:89e380b8ed48]; FACT-LLM-022@gpt_researcher/llm_provider/generic/base.py:421-424[sha256:89e380b8ed48]; FACT-LLM-023@gpt_researcher/llm_provider/generic/base.py:321-321[sha256:89e380b8ed48]; FACT-LLM-024@gpt_researcher/llm_provider/generic/base.py:357-357[sha256:89e380b8ed48]; FACT-LLM-025@gpt_researcher/llm_provider/image/image_generator.py:81-81[sha256:8c4d124f3d1a]; FACT-LLM-026@gpt_researcher/memory/embeddings.py:206-206[sha256:7b7824fe6fd7]; FACT-LLM-007@gpt_researcher/llm_provider/generic/base.py:237-237[sha256:89e380b8ed48]; FACT-LLM-008@gpt_researcher/llm_provider/generic/base.py:247-247[sha256:89e380b8ed48]; FACT-LLM-010@gpt_researcher/llm_provider/generic/base.py:303-303[sha256:89e380b8ed48]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-03", "category": "AI & LLM Governance", "question": "Do you maintain an accurate inventory of third-party AI, cloud, database, and observability SDKs integrated into the codebase?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] One or more cataloged third-party SDKs are imported in production code but missing from scanned dependency manifests (inventory incomplete). Unlisted SDKs: `langchain_aws`. Flagged evidence: `gpt_researcher/llm_provider/generic/base.py:298` (FACT-SUB-005).", "citations": "FACT-SUB-005@gpt_researcher/llm_provider/generic/base.py:298-298[sha256:89e380b8ed48]; FACT-SUB-001@pyproject.toml:83-196[sha256:485770665b46]; FACT-SUB-002@requirements.txt:16-62[sha256:f6cd9f05a7f2]; FACT-SUB-003@backend/requirements.txt:17-23[sha256:a98b0ff55b3b]; FACT-SUB-004@deep_agents/requirements.txt:2-4[sha256:bf3f0a6cb0aa]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-04", "category": "AI & LLM Governance", "question": "Are LLM provider API keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code?", "status": "PATTERN FOUND IN CODE", "response_draft": "Environment/secrets-manager lookup patterns were detected with no matching hardcoded credential patterns in the scanned files. Key controls: no matching credential patterns, 58 environment/secrets lookup(s). Pattern at scan-level (FACT-SEC-001).", "citations": "FACT-SEC-001@scan-level[manifest:a4193d7fb39f]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-05", "category": "AI & LLM Governance", "question": "Is prompt injection filtering or automated adversarial red-teaming continuously evaluated against all LLM inputs and outputs?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-06", "category": "AI & LLM Governance", "question": "Have signed Data Processing Agreements (DPAs) and data-retention addenda been executed with all third-party LLM providers?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Executed legal agreements (DPAs, data-retention addenda, BAAs), insurance certificates, and HR vetting cannot be verified from source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-07", "category": "Agent & MCP Security", "question": "Are AI agent / MCP tools explicitly defined with structured input schemas to constrain tool parameters?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No MCP or agent tool definitions with explicit `inputSchema` validation were found in the codebase.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-08", "category": "Agent & MCP Security", "question": "Do MCP / agent tool definitions declare readOnlyHint and destructiveHint boundary annotations to separate read-only operations from state-mutating actions?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No MCP tool boundary annotations (`readOnlyHint` / `destructiveHint`) were detected in the repository.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-09", "category": "Agent & MCP Security", "question": "Does the codebase avoid unsafe dynamic code or arbitrary shell execution primitives (eval, exec, subprocess with shell=True, os.system)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Dangerous execution primitive matched, Python AST parse failed, or execution analysis was incomplete (human code review is required). Flagged evidence: `gpt_researcher/scraper/browser/browser.py:140` (FACT-RCE-001), `tests/test_agent_creator_json_shape.py:31` (FACT-RCE-002), `tests/test_agent_creator_json_shape.py:31` (FACT-RCE-003), `tests/test_deep_research_reasoning_budget.py:84` (FACT-RCE-004), +5 additional citations.", "citations": "FACT-RCE-001@gpt_researcher/scraper/browser/browser.py:140-140[sha256:11e1789dbef1]; FACT-RCE-002@tests/test_agent_creator_json_shape.py:31-31[sha256:8848d8452c96]; FACT-RCE-003@tests/test_agent_creator_json_shape.py:31-31[sha256:8848d8452c96]; FACT-RCE-004@tests/test_deep_research_reasoning_budget.py:84-84[sha256:0840ca9e3176]; FACT-RCE-005@tests/test_filter_urls_guards.py:28-28[sha256:47c4395a91d4]; FACT-RCE-006@tests/test_filter_urls_guards.py:28-28[sha256:47c4395a91d4]; FACT-RCE-007@tests/test_module_stub_isolation.py:44-44[sha256:8cbda270ef08]; FACT-RCE-008@tests/frontend/test_report_streaming.cjs:50-50[sha256:c26ca0ad5721]; FACT-RCE-009@tests/frontend/test_report_streaming.cjs:52-52[sha256:c26ca0ad5721]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-10", "category": "Agent & MCP Security", "question": "Are human-in-the-loop (HITL) approval workflows enforced before any destructive agent action executes in production?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-11", "category": "Data Protection & Encryption", "question": "Is customer data encrypted at rest using KMS-managed encryption keys (AES-256 / cloud KMS)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No KMS-backed S3 (`aws:kms` / `kms_master_key_id`) or managed database encryption (`storage_encrypted = true` with KMS key reference) was found in Terraform.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-12", "category": "Data Protection & Encryption", "question": "Is automatic annual cryptographic key rotation enabled on KMS keys used for customer data?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No automatic KMS key rotation configuration (`enable_key_rotation = true`) was found in IaC files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-13", "category": "Data Protection & Encryption", "question": "Is all data in transit encrypted using TLS 1.2 or TLS 1.3 with HTTPS enforcement?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No explicit TLS 1.2+/1.3 policy or HTTPS enforcement configuration was detected in the repository.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-14", "category": "Data Protection & Encryption", "question": "Are cloud object storage buckets protected by public access block policies preventing accidental public exposure?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No complete S3 Public Access Block configuration was detected in IaC files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-15", "category": "Data Protection & Encryption", "question": "Can customer data be permanently deleted within 30 days of contract termination under a verified Right-to-Erasure procedure?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] End-to-end customer data deletion SLAs across backups, logs, and external vendors require operational runbook verification.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-16", "category": "Data Protection & Encryption", "question": "Is strict logical or physical multi-tenant isolation enforced and tested across all database queries and vector stores?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-17", "category": "Infrastructure & Containers", "question": "Do production containers execute as a non-root OS user inside the Dockerfile?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Dockerfile executes as `root` (explicitly, via `root:<group>` / `0:<gid>`, or implicitly) or uses an unresolved `USER` variable. Flagged evidence: `Dockerfile.fullstack:68-210` (FACT-INF-005), `backend/Dockerfile:1-16` (FACT-INF-007), `docs/discord-bot/Dockerfile:1-6` (FACT-INF-008), `docs/discord-bot/Dockerfile.dev:1-7` (FACT-INF-009), +2 additional citations.", "citations": "FACT-INF-005@Dockerfile.fullstack:68-210[sha256:f640edd104e9]; FACT-INF-007@backend/Dockerfile:1-16[sha256:559cfb3b4b6b]; FACT-INF-008@docs/discord-bot/Dockerfile:1-6[sha256:d14eaf8f3767]; FACT-INF-009@docs/discord-bot/Dockerfile.dev:1-7[sha256:f4236738fbbe]; FACT-INF-013@frontend/nextjs/Dockerfile:27-42[sha256:8f45b8e10980]; FACT-INF-015@frontend/nextjs/Dockerfile.dev:1-6[sha256:cb15f5c9d0d2]; FACT-INF-002@Dockerfile:59-59[sha256:55dda3fed348]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-18", "category": "Infrastructure & Containers", "question": "Are container base images pinned to explicit version tags or SHA-256 digests rather than floating :latest tags?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] One or more Dockerfile `FROM` directives reference floating `:latest`, a flavor-only tag, or omit a version tag/digest. Flagged evidence: `Dockerfile.fullstack:4` (FACT-INF-003).", "citations": "FACT-INF-003@Dockerfile.fullstack:4-4[sha256:f640edd104e9]; FACT-INF-001@Dockerfile:3-3[sha256:55dda3fed348]; FACT-INF-004@Dockerfile.fullstack:18-18[sha256:f640edd104e9]; FACT-INF-006@backend/Dockerfile:1-1[sha256:559cfb3b4b6b]; FACT-INF-010@frontend/nextjs/Dockerfile:4-4[sha256:8f45b8e10980]; FACT-INF-011@frontend/nextjs/Dockerfile:15-15[sha256:8f45b8e10980]; FACT-INF-012@frontend/nextjs/Dockerfile:27-27[sha256:8f45b8e10980]; FACT-INF-014@frontend/nextjs/Dockerfile.dev:1-1[sha256:cb15f5c9d0d2]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-19", "category": "Infrastructure & Containers", "question": "Are container images and software dependencies continuously scanned for CVEs in CI/CD with critical vulnerabilities blocking deployment?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-20", "category": "Infrastructure & Containers", "question": "Are network firewalls / security groups configured to prevent unrestricted 0.0.0.0/0 administrative access to SSH or database ports?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No Terraform security group definitions with literal inline ingress blocks were found.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-21", "category": "Identity & Access Management", "question": "Does the application enforce token-based authentication (JWT or OAuth2) on protected API endpoints?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No JWT or OAuth2 authentication enforcement was detected in application source files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-22", "category": "Identity & Access Management", "question": "Is Role-Based Access Control (RBAC) implemented in the application layer to restrict privileged operations?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No explicit RBAC guard or role enforcement pattern was detected in application source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-23", "category": "Identity & Access Management", "question": "Does the platform support Enterprise Single Sign-On (SAML 2.0 / OIDC) and mandatory Multi-Factor Authentication (MFA)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-24", "category": "Identity & Access Management", "question": "Are production access privileges reviewed quarterly and revoked within 24 hours of employee offboarding?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Periodic user access reviews and HR offboarding SLAs are operational IAM controls that cannot be proven by repository static analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-25", "category": "Logging & Resilience", "question": "Are security and application audit logs captured with a defined retention period configured in infrastructure-as-code?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No explicit IaC log group retention policy (`retention_in_days >= 30`) was detected in the repository.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-26", "category": "Logging & Resilience", "question": "Are automated database backups and/or object versioning enabled in infrastructure configuration?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No automated backup retention or storage versioning configuration was found in IaC files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-27", "category": "Logging & Resilience", "question": "Do you maintain a documented Incident Response Plan with a 24-hour or 72-hour customer breach notification SLA?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Operational SLAs, Incident Response Plans, and DR drill records are governance artifacts outside application source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-28", "category": "Governance & Compliance", "question": "Does your organization hold a current SOC 2 Type II report or ISO/IEC 27001 certification?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Compliance certifications (SOC 2 Type II, ISO 27001, etc.) are external auditor attestations and cannot be proven solely from source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-29", "category": "Governance & Compliance", "question": "Has an independent third-party penetration test been conducted within the past 12 months with critical findings remediated?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Third-party penetration tests and adversarial red-team exercises require signed external assessment reports not stored in source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-30", "category": "Governance & Compliance", "question": "Are annual Business Continuity and Disaster Recovery (BCDR) failover drills performed and documented?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Operational SLAs, Incident Response Plans, and DR drill records are governance artifacts outside application source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}];
+      const exportRows = [{"id": "AP-01", "category": "AI & LLM Governance", "question": "Does the application disable upstream LLM provider training and opt out of data storage/retention on inference calls?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `deep_agents/breadth_benchmark.py:38` (FACT-LLM-001), `deep_agents/breadth_benchmark.py:169` (FACT-LLM-002), `deep_agents/hybrid_benchmark.py:56` (FACT-LLM-003), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-004), +26 additional citations.", "citations": "FACT-LLM-001@deep_agents/breadth_benchmark.py:38-38[sha256:b9fdbb396150]; FACT-LLM-002@deep_agents/breadth_benchmark.py:169-169[sha256:b9fdbb396150]; FACT-LLM-003@deep_agents/hybrid_benchmark.py:56-56[sha256:086f9cc6566f]; FACT-LLM-004@deep_agents/hybrid_benchmark.py:175-175[sha256:086f9cc6566f]; FACT-LLM-005@deep_agents/recency_benchmark.py:42-42[sha256:b93599f9e0eb]; FACT-LLM-006@deep_agents/recency_benchmark.py:274-274[sha256:b93599f9e0eb]; FACT-LLM-007@deep_agents/report_benchmark.py:44-44[sha256:d5c5730e7345]; FACT-LLM-008@deep_agents/report_benchmark.py:164-164[sha256:d5c5730e7345]; FACT-LLM-009@gpt_researcher/llm_provider/generic/base.py:213-213[sha256:89e380b8ed48]; FACT-LLM-010@gpt_researcher/llm_provider/generic/base.py:226-226[sha256:89e380b8ed48]; FACT-LLM-011@gpt_researcher/llm_provider/generic/base.py:223-223[sha256:89e380b8ed48]; FACT-LLM-012@gpt_researcher/llm_provider/generic/base.py:228-228[sha256:89e380b8ed48]; FACT-LLM-013@gpt_researcher/llm_provider/generic/base.py:237-237[sha256:89e380b8ed48]; FACT-LLM-014@gpt_researcher/llm_provider/generic/base.py:247-247[sha256:89e380b8ed48]; FACT-LLM-015@gpt_researcher/llm_provider/generic/base.py:252-252[sha256:89e380b8ed48]; FACT-LLM-016@gpt_researcher/llm_provider/generic/base.py:303-303[sha256:89e380b8ed48]; FACT-LLM-017@gpt_researcher/llm_provider/generic/base.py:308-311[sha256:89e380b8ed48]; FACT-LLM-018@gpt_researcher/llm_provider/generic/base.py:321-324[sha256:89e380b8ed48]; FACT-LLM-019@gpt_researcher/llm_provider/generic/base.py:329-332[sha256:89e380b8ed48]; FACT-LLM-020@gpt_researcher/llm_provider/generic/base.py:337-337[sha256:89e380b8ed48]; FACT-LLM-021@gpt_researcher/llm_provider/generic/base.py:357-362[sha256:89e380b8ed48]; FACT-LLM-022@gpt_researcher/llm_provider/generic/base.py:366-370[sha256:89e380b8ed48]; FACT-LLM-023@gpt_researcher/llm_provider/generic/base.py:375-378[sha256:89e380b8ed48]; FACT-LLM-024@gpt_researcher/llm_provider/generic/base.py:383-386[sha256:89e380b8ed48]; FACT-LLM-025@gpt_researcher/llm_provider/generic/base.py:391-394[sha256:89e380b8ed48]; FACT-LLM-026@gpt_researcher/llm_provider/generic/base.py:401-404[sha256:89e380b8ed48]; FACT-LLM-027@gpt_researcher/llm_provider/generic/base.py:411-415[sha256:89e380b8ed48]; FACT-LLM-028@gpt_researcher/llm_provider/generic/base.py:421-424[sha256:89e380b8ed48]; FACT-LLM-031@gpt_researcher/llm_provider/image/image_generator.py:81-81[sha256:8c4d124f3d1a]; FACT-LLM-032@gpt_researcher/memory/embeddings.py:92-92[sha256:7b7824fe6fd7]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-02", "category": "AI & LLM Governance", "question": "Are LLM API calls routed through enterprise-managed cloud AI endpoints (such as AWS Bedrock, Google Cloud Vertex AI, or Azure OpenAI)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation. Flagged evidence: `deep_agents/breadth_benchmark.py:38` (FACT-LLM-001), `deep_agents/breadth_benchmark.py:169` (FACT-LLM-002), `deep_agents/hybrid_benchmark.py:56` (FACT-LLM-003), `deep_agents/hybrid_benchmark.py:175` (FACT-LLM-004), +26 additional citations.", "citations": "FACT-LLM-001@deep_agents/breadth_benchmark.py:38-38[sha256:b9fdbb396150]; FACT-LLM-002@deep_agents/breadth_benchmark.py:169-169[sha256:b9fdbb396150]; FACT-LLM-003@deep_agents/hybrid_benchmark.py:56-56[sha256:086f9cc6566f]; FACT-LLM-004@deep_agents/hybrid_benchmark.py:175-175[sha256:086f9cc6566f]; FACT-LLM-005@deep_agents/recency_benchmark.py:42-42[sha256:b93599f9e0eb]; FACT-LLM-006@deep_agents/recency_benchmark.py:274-274[sha256:b93599f9e0eb]; FACT-LLM-007@deep_agents/report_benchmark.py:44-44[sha256:d5c5730e7345]; FACT-LLM-008@deep_agents/report_benchmark.py:164-164[sha256:d5c5730e7345]; FACT-LLM-009@gpt_researcher/llm_provider/generic/base.py:213-213[sha256:89e380b8ed48]; FACT-LLM-010@gpt_researcher/llm_provider/generic/base.py:226-226[sha256:89e380b8ed48]; FACT-LLM-011@gpt_researcher/llm_provider/generic/base.py:223-223[sha256:89e380b8ed48]; FACT-LLM-012@gpt_researcher/llm_provider/generic/base.py:228-228[sha256:89e380b8ed48]; FACT-LLM-015@gpt_researcher/llm_provider/generic/base.py:252-252[sha256:89e380b8ed48]; FACT-LLM-017@gpt_researcher/llm_provider/generic/base.py:308-311[sha256:89e380b8ed48]; FACT-LLM-018@gpt_researcher/llm_provider/generic/base.py:321-324[sha256:89e380b8ed48]; FACT-LLM-019@gpt_researcher/llm_provider/generic/base.py:329-332[sha256:89e380b8ed48]; FACT-LLM-020@gpt_researcher/llm_provider/generic/base.py:337-337[sha256:89e380b8ed48]; FACT-LLM-021@gpt_researcher/llm_provider/generic/base.py:357-362[sha256:89e380b8ed48]; FACT-LLM-022@gpt_researcher/llm_provider/generic/base.py:366-370[sha256:89e380b8ed48]; FACT-LLM-023@gpt_researcher/llm_provider/generic/base.py:375-378[sha256:89e380b8ed48]; FACT-LLM-024@gpt_researcher/llm_provider/generic/base.py:383-386[sha256:89e380b8ed48]; FACT-LLM-025@gpt_researcher/llm_provider/generic/base.py:391-394[sha256:89e380b8ed48]; FACT-LLM-026@gpt_researcher/llm_provider/generic/base.py:401-404[sha256:89e380b8ed48]; FACT-LLM-027@gpt_researcher/llm_provider/generic/base.py:411-415[sha256:89e380b8ed48]; FACT-LLM-028@gpt_researcher/llm_provider/generic/base.py:421-424[sha256:89e380b8ed48]; FACT-LLM-029@gpt_researcher/llm_provider/generic/base.py:321-321[sha256:89e380b8ed48]; FACT-LLM-030@gpt_researcher/llm_provider/generic/base.py:357-357[sha256:89e380b8ed48]; FACT-LLM-031@gpt_researcher/llm_provider/image/image_generator.py:81-81[sha256:8c4d124f3d1a]; FACT-LLM-032@gpt_researcher/memory/embeddings.py:92-92[sha256:7b7824fe6fd7]; FACT-LLM-033@gpt_researcher/memory/embeddings.py:206-206[sha256:7b7824fe6fd7]; FACT-LLM-013@gpt_researcher/llm_provider/generic/base.py:237-237[sha256:89e380b8ed48]; FACT-LLM-014@gpt_researcher/llm_provider/generic/base.py:247-247[sha256:89e380b8ed48]; FACT-LLM-016@gpt_researcher/llm_provider/generic/base.py:303-303[sha256:89e380b8ed48]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-03", "category": "AI & LLM Governance", "question": "Do you maintain an accurate inventory of third-party AI, cloud, database, and observability SDKs integrated into the codebase?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] One or more cataloged third-party SDKs are imported in production code but missing from scanned dependency manifests (inventory incomplete). Unlisted SDKs: `langchain_aws`. Flagged evidence: `gpt_researcher/llm_provider/generic/base.py:298` (FACT-SUB-005).", "citations": "FACT-SUB-005@gpt_researcher/llm_provider/generic/base.py:298-298[sha256:89e380b8ed48]; FACT-SUB-001@pyproject.toml:83-196[sha256:485770665b46]; FACT-SUB-002@requirements.txt:16-62[sha256:f6cd9f05a7f2]; FACT-SUB-003@backend/requirements.txt:17-23[sha256:a98b0ff55b3b]; FACT-SUB-004@deep_agents/requirements.txt:2-4[sha256:bf3f0a6cb0aa]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-04", "category": "AI & LLM Governance", "question": "Are LLM provider API keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] An environment variable lookup with a secret-like name specifies a non-empty literal default value. Secret scan coverage was incomplete due to truncated long lines (>20,000 chars) or unreadable files. Flagged evidence: `gpt_researcher/memory/embeddings.py:96` (FACT-SEC-001), scan-level (FACT-SEC-002).", "citations": "FACT-SEC-001@gpt_researcher/memory/embeddings.py:96-96[sha256:7b7824fe6fd7]; FACT-SEC-002@scan-level[manifest:a4193d7fb39f]; FACT-SEC-003@scan-level[manifest:a4193d7fb39f]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-05", "category": "AI & LLM Governance", "question": "Is prompt injection filtering or automated adversarial red-teaming continuously evaluated against all LLM inputs and outputs?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-06", "category": "AI & LLM Governance", "question": "Have signed Data Processing Agreements (DPAs) and data-retention addenda been executed with all third-party LLM providers?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Executed legal agreements (DPAs, data-retention addenda, BAAs), insurance certificates, and HR vetting cannot be verified from source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-07", "category": "Agent & MCP Security", "question": "Are AI agent / MCP tools explicitly defined with structured input schemas to constrain tool parameters?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No MCP or agent tool definitions with explicit `inputSchema` validation were found in the codebase.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-08", "category": "Agent & MCP Security", "question": "Do MCP / agent tool definitions declare readOnlyHint and destructiveHint boundary annotations to separate read-only operations from state-mutating actions?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No MCP tool boundary annotations (`readOnlyHint` / `destructiveHint`) were detected in the repository.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-09", "category": "Agent & MCP Security", "question": "Does the codebase avoid unsafe dynamic code or arbitrary shell execution primitives (eval, exec, subprocess with shell=True, os.system)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Dangerous execution primitive matched, Python AST parse failed, or execution analysis was incomplete (human code review is required). Flagged evidence: `gpt_researcher/scraper/browser/browser.py:140` (FACT-RCE-001), `tests/test_agent_creator_json_shape.py:31` (FACT-RCE-002), `tests/test_agent_creator_json_shape.py:31` (FACT-RCE-003), `tests/test_deep_research_reasoning_budget.py:84` (FACT-RCE-004), +5 additional citations.", "citations": "FACT-RCE-001@gpt_researcher/scraper/browser/browser.py:140-140[sha256:11e1789dbef1]; FACT-RCE-002@tests/test_agent_creator_json_shape.py:31-31[sha256:8848d8452c96]; FACT-RCE-003@tests/test_agent_creator_json_shape.py:31-31[sha256:8848d8452c96]; FACT-RCE-004@tests/test_deep_research_reasoning_budget.py:84-84[sha256:0840ca9e3176]; FACT-RCE-005@tests/test_filter_urls_guards.py:28-28[sha256:47c4395a91d4]; FACT-RCE-006@tests/test_filter_urls_guards.py:28-28[sha256:47c4395a91d4]; FACT-RCE-007@tests/test_module_stub_isolation.py:44-44[sha256:8cbda270ef08]; FACT-RCE-008@tests/frontend/test_report_streaming.cjs:50-50[sha256:c26ca0ad5721]; FACT-RCE-009@tests/frontend/test_report_streaming.cjs:52-52[sha256:c26ca0ad5721]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-10", "category": "Agent & MCP Security", "question": "Are human-in-the-loop (HITL) approval workflows enforced before any destructive agent action executes in production?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-11", "category": "Data Protection & Encryption", "question": "Is customer data encrypted at rest using KMS-managed encryption keys (AES-256 / cloud KMS)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No KMS-backed S3 (`aws:kms` / `kms_master_key_id`) or managed database encryption (`storage_encrypted = true` with KMS key reference) was found in Terraform.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-12", "category": "Data Protection & Encryption", "question": "Is automatic annual cryptographic key rotation enabled on KMS keys used for customer data?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No automatic KMS key rotation configuration (`enable_key_rotation = true`) was found in IaC files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-13", "category": "Data Protection & Encryption", "question": "Is all data in transit encrypted using TLS 1.2 or TLS 1.3 with HTTPS enforcement?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No explicit TLS 1.2+/1.3 policy or HTTPS enforcement configuration was detected in the repository.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-14", "category": "Data Protection & Encryption", "question": "Are cloud object storage buckets protected by public access block policies preventing accidental public exposure?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No complete S3 Public Access Block configuration was detected in IaC files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-15", "category": "Data Protection & Encryption", "question": "Can customer data be permanently deleted within 30 days of contract termination under a verified Right-to-Erasure procedure?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] End-to-end customer data deletion SLAs across backups, logs, and external vendors require operational runbook verification.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-16", "category": "Data Protection & Encryption", "question": "Is strict logical or physical multi-tenant isolation enforced and tested across all database queries and vector stores?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-17", "category": "Infrastructure & Containers", "question": "Do production containers execute as a non-root OS user inside the Dockerfile?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Dockerfile executes as `root` (explicitly, via `root:<group>` / `0:<gid>`, or implicitly) or uses an unresolved `USER` variable. Flagged evidence: `Dockerfile.fullstack:68-210` (FACT-INF-005), `backend/Dockerfile:1-16` (FACT-INF-007), `docs/discord-bot/Dockerfile:1-6` (FACT-INF-008), `docs/discord-bot/Dockerfile.dev:1-7` (FACT-INF-009), +2 additional citations.", "citations": "FACT-INF-005@Dockerfile.fullstack:68-210[sha256:f640edd104e9]; FACT-INF-007@backend/Dockerfile:1-16[sha256:559cfb3b4b6b]; FACT-INF-008@docs/discord-bot/Dockerfile:1-6[sha256:d14eaf8f3767]; FACT-INF-009@docs/discord-bot/Dockerfile.dev:1-7[sha256:f4236738fbbe]; FACT-INF-013@frontend/nextjs/Dockerfile:27-42[sha256:8f45b8e10980]; FACT-INF-015@frontend/nextjs/Dockerfile.dev:1-6[sha256:cb15f5c9d0d2]; FACT-INF-002@Dockerfile:59-59[sha256:55dda3fed348]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-18", "category": "Infrastructure & Containers", "question": "Are container base images pinned to explicit version tags or SHA-256 digests rather than floating :latest tags?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] One or more Dockerfile image references use `:latest`, a flavor-only tag, an invalid digest, an unresolved `ARG` variable, or omit a version tag/digest. Flagged evidence: `Dockerfile.fullstack:4` (FACT-INF-003).", "citations": "FACT-INF-003@Dockerfile.fullstack:4-4[sha256:f640edd104e9]; FACT-INF-001@Dockerfile:3-3[sha256:55dda3fed348]; FACT-INF-004@Dockerfile.fullstack:18-18[sha256:f640edd104e9]; FACT-INF-006@backend/Dockerfile:1-1[sha256:559cfb3b4b6b]; FACT-INF-010@frontend/nextjs/Dockerfile:4-4[sha256:8f45b8e10980]; FACT-INF-011@frontend/nextjs/Dockerfile:15-15[sha256:8f45b8e10980]; FACT-INF-012@frontend/nextjs/Dockerfile:27-27[sha256:8f45b8e10980]; FACT-INF-014@frontend/nextjs/Dockerfile.dev:1-1[sha256:cb15f5c9d0d2]", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-19", "category": "Infrastructure & Containers", "question": "Are container images and software dependencies continuously scanned for CVEs in CI/CD with critical vulnerabilities blocking deployment?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-20", "category": "Infrastructure & Containers", "question": "Are network firewalls / security groups configured to prevent unrestricted 0.0.0.0/0 administrative access to SSH or database ports?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No Terraform security group definitions with literal inline ingress blocks were found (or standalone rules/modules are present).", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-21", "category": "Identity & Access Management", "question": "Does the application enforce token-based authentication (JWT or OAuth2) on protected API endpoints?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No JWT or OAuth2 authentication enforcement was detected in application source files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-22", "category": "Identity & Access Management", "question": "Is Role-Based Access Control (RBAC) implemented in the application layer to restrict privileged operations?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No explicit RBAC guard or role enforcement pattern was detected in application source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-23", "category": "Identity & Access Management", "question": "Does the platform support Enterprise Single Sign-On (SAML 2.0 / OIDC) and mandatory Multi-Factor Authentication (MFA)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-24", "category": "Identity & Access Management", "question": "Are production access privileges reviewed quarterly and revoked within 24 hours of employee offboarding?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Periodic user access reviews and HR offboarding SLAs are operational IAM controls that cannot be proven by repository static analysis.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-25", "category": "Logging & Resilience", "question": "Are security and application audit logs captured with a defined retention period configured in infrastructure-as-code?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No explicit IaC log group retention policy (`retention_in_days >= 30`) was detected in the repository.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-26", "category": "Logging & Resilience", "question": "Are automated database backups and/or object versioning enabled in infrastructure configuration?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] No automated backup retention or storage versioning configuration was found in IaC files.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-27", "category": "Logging & Resilience", "question": "Do you maintain a documented Incident Response Plan with a 24-hour or 72-hour customer breach notification SLA?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Operational SLAs, Incident Response Plans, and DR drill records are governance artifacts outside application source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-28", "category": "Governance & Compliance", "question": "Does your organization hold a current SOC 2 Type II report or ISO/IEC 27001 certification?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Compliance certifications (SOC 2 Type II, ISO 27001, etc.) are external auditor attestations and cannot be proven solely from source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-29", "category": "Governance & Compliance", "question": "Has an independent third-party penetration test been conducted within the past 12 months with critical findings remediated?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Third-party penetration tests and adversarial red-team exercises require signed external assessment reports not stored in source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}, {"id": "AP-30", "category": "Governance & Compliance", "question": "Are annual Business Continuity and Disaster Recovery (BCDR) failover drills performed and documented?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Operational SLAs, Incident Response Plans, and DR drill records are governance artifacts outside application source code.", "citations": "", "manifest_sha256": "a4193d7fb39fdd69249dd7e4474851f155e1dea7c19fe123e4c28c0a237acb8f"}];
 
       // Snippet Visibility Toggle (only present when --include-snippets is enabled)
       const btnFactsOnly = document.getElementById("btn-facts-only");

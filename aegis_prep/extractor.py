@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import stat
 import subprocess
+import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
@@ -21,9 +23,11 @@ from aegis_prep import __version__
 from aegis_prep.models import Fact, ScanResult, Subprocessor
 from aegis_prep.redactor import (
     REDACTED_TOKEN,
+    _is_placeholder as _redactor_is_placeholder,
     detect_high_confidence_secret_matches,
     detect_secret_matches,
     extract_secret_matches,
+    find_pem_private_key_lines,
     redact_snippet_line,
     redact_text,
 )
@@ -49,18 +53,37 @@ EXCLUDED_DIRS: frozenset[str] = frozenset(
 )
 
 # Non-production directories and file patterns excluded from positive compliance verification
-# (to prevent test fixtures, examples, benchmarks, or docs from earning false PATTERN_FOUND verdicts).
+# (to prevent test fixtures, examples, benchmarks, vendor trees, or docs from earning false PATTERN_FOUND verdicts).
+# Note: `scripts/`, `tools/`, `templates/`, `out/`, and `sandbox/` are intentionally treated as production code (see KNOWN_LIMITATIONS.md).
 NON_PRODUCTION_DIRS: frozenset[str] = frozenset(
     {
         "tests",
         "test",
         "__tests__",
         "integration_tests",
+        "unit_tests",
+        "testing",
+        "test_utils",
+        "test-utils",
+        "testdata",
+        "spec",
+        "specs",
         "e2e",
+        "cypress",
+        "playwright",
+        ".storybook",
         "examples",
         "example",
         "samples",
         "sample",
+        "demo",
+        "demos",
+        "tutorials",
+        "cookbook",
+        "notebooks",
+        "playground",
+        "poc",
+        "quickstart",
         "docs",
         "doc",
         "evals",
@@ -69,31 +92,52 @@ NON_PRODUCTION_DIRS: frozenset[str] = frozenset(
         "benchmark",
         "mocks",
         "mock",
+        "__mocks__",
         "stubs",
         "snapshots",
+        "__snapshots__",
         "fixtures",
         "fixture",
+        "__fixtures__",
+        "vendor",
+        "third_party",
+        "site-packages",
+        "bower_components",
+        "virtualenv",
         ".agents",
     }
 )
 
 _NON_PROD_FILE_RE = re.compile(
-    r"(?:^test_.*\.py$|_test\.py$|^conftest\.py$|\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$|\.(?:md|mdx|rst)$)",
+    r"(?:^test_.*\.py$|^tests?\.py$|_tests?\.py$|^conftest\.py$"
+    r"|\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$"
+    r"|\.(?:stories|e2e|cy|mock|fixture|bench)\.[^.]+$"
+    r"|\.d\.ts$|\.(?:md|mdx|rst)$)",
     re.IGNORECASE,
 )
 
 
 def _is_non_production_path(rel_path: str) -> bool:
-    """Return True if `rel_path` belongs to tests, examples, docs, benchmarks, or fixtures."""
+    """Return True if `rel_path` belongs to tests, examples, docs, benchmarks, vendor trees, or fixtures."""
     parts = [p.lower() for p in rel_path.split("/") if p]
     if not parts:
         return False
     # Check directory segments (all except basename)
     for seg in parts[:-1]:
-        if seg in NON_PRODUCTION_DIRS:
+        if seg in NON_PRODUCTION_DIRS or seg.startswith(".venv"):
             return True
     basename = parts[-1]
     return bool(_NON_PROD_FILE_RE.search(basename))
+
+
+def _is_dockerfile_name(fname: str) -> bool:
+    """Case-insensitive Dockerfile / Containerfile filename matcher (A-4)."""
+    low = fname.lower()
+    return (
+        low in ("dockerfile", "containerfile")
+        or low.startswith(("dockerfile.", "dockerfile-", "dockerfile_", "containerfile.", "containerfile-", "containerfile_"))
+        or low.endswith((".dockerfile", ".containerfile"))
+    )
 
 MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MiB guard
 
@@ -104,6 +148,7 @@ SUBPROCESSOR_CATALOG: dict[str, tuple[str, str, str]] = {
     "@anthropic-ai/sdk": ("Anthropic", "AI / LLM Provider", "Claude TypeScript/JS SDK"),
     "google-genai": ("Google Cloud / Gemini", "AI / LLM Provider", "Google GenAI / Vertex AI SDK"),
     "@google/genai": ("Google Cloud / Gemini", "AI / LLM Provider", "Google GenAI JS SDK"),
+    "@google/generative-ai": ("Google Cloud / Gemini", "AI / LLM Provider", "Google Generative AI JS SDK"),
     "google-cloud-aiplatform": ("Google Cloud Vertex AI", "AI / Cloud Platform", "Enterprise Vertex AI SDK"),
     "vertexai": ("Google Cloud Vertex AI", "AI / Cloud Platform", "Enterprise Vertex AI SDK"),
     "boto3": ("Amazon Web Services (AWS)", "Cloud Infrastructure / Bedrock", "AWS SDK (S3/KMS/Bedrock/IAM)"),
@@ -112,7 +157,9 @@ SUBPROCESSOR_CATALOG: dict[str, tuple[str, str, str]] = {
     "@aws-sdk/client-s3": ("Amazon Web Services (AWS)", "Cloud Infrastructure", "AWS S3 SDK"),
     "azure-ai-inference": ("Microsoft Azure", "AI / Cloud Platform", "Azure AI inference SDK"),
     "cohere": ("Cohere", "AI / LLM Provider", "Cohere LLM SDK"),
+    "cohere-ai": ("Cohere", "AI / LLM Provider", "Cohere TypeScript/JS SDK"),
     "mistralai": ("Mistral AI", "AI / LLM Provider", "Mistral LLM SDK"),
+    "@mistralai/mistralai": ("Mistral AI", "AI / LLM Provider", "Mistral TypeScript/JS SDK"),
     "psycopg2": ("PostgreSQL", "Database Driver", "PostgreSQL database adapter"),
     "psycopg2-binary": ("PostgreSQL", "Database Driver", "PostgreSQL database adapter"),
     "psycopg": ("PostgreSQL", "Database Driver", "PostgreSQL database adapter"),
@@ -121,6 +168,7 @@ SUBPROCESSOR_CATALOG: dict[str, tuple[str, str, str]] = {
     "redis": ("Redis", "Cache / Data Store", "Redis client"),
     "pinecone": ("Pinecone", "Vector Database", "Managed vector database SDK"),
     "pinecone-client": ("Pinecone", "Vector Database", "Managed vector database SDK"),
+    "@pinecone-database/pinecone": ("Pinecone", "Vector Database", "Pinecone TypeScript/JS SDK"),
     "qdrant-client": ("Qdrant", "Vector Database", "Vector database client"),
     "weaviate-client": ("Weaviate", "Vector Database", "Vector database client"),
     "supabase": ("Supabase", "Database & Auth", "Supabase client SDK"),
@@ -130,15 +178,19 @@ SUBPROCESSOR_CATALOG: dict[str, tuple[str, str, str]] = {
     "@sentry/node": ("Sentry", "Observability / Error Tracking", "Node.js error telemetry"),
     "@sentry/nextjs": ("Sentry", "Observability / Error Tracking", "Next.js error telemetry"),
     "ddtrace": ("Datadog", "Observability / APM", "Datadog APM tracing"),
+    "dd-trace": ("Datadog", "Observability / APM", "Datadog Node.js APM tracing"),
     "datadog": ("Datadog", "Observability / Monitoring", "Datadog monitoring SDK"),
     "auth0-python": ("Auth0 / Okta", "Identity Provider", "Authentication SDK"),
     "clerk-backend-api": ("Clerk", "Identity Provider", "Authentication & user management"),
     "sendgrid": ("Twilio SendGrid", "Transactional Email", "Email delivery API"),
+    "@sendgrid/mail": ("Twilio SendGrid", "Transactional Email", "SendGrid Node.js mail SDK"),
     "resend": ("Resend", "Transactional Email", "Email delivery API"),
     "@vercel/analytics": ("Vercel", "Hosting & Web Analytics", "Frontend telemetry"),
     "posthog": ("PostHog", "Product Analytics", "Product analytics SDK"),
+    "posthog-node": ("PostHog", "Product Analytics", "PostHog Node.js SDK"),
     "langsmith": ("LangChain / LangSmith", "AI Observability", "LLM tracing & evaluation"),
     "langchain-openai": ("OpenAI", "AI / LLM Provider", "LangChain OpenAI LLM integration"),
+    "@langchain/openai": ("OpenAI", "AI / LLM Provider", "LangChain.js OpenAI integration"),
     "langchain-anthropic": ("Anthropic", "AI / LLM Provider", "LangChain Anthropic Claude integration"),
     "langchain-google-genai": ("Google Cloud / Gemini", "AI / LLM Provider", "LangChain Google Gemini integration"),
     "langchain-google-vertexai": ("Google Cloud Vertex AI", "AI / Cloud Platform", "LangChain Vertex AI integration"),
@@ -147,6 +199,7 @@ SUBPROCESSOR_CATALOG: dict[str, tuple[str, str, str]] = {
     "langchain-mistralai": ("Mistral AI", "AI / LLM Provider", "LangChain Mistral AI integration"),
     "litellm": ("LiteLLM", "AI Gateway / LLM Router", "Multi-provider LLM proxy & router SDK"),
     "groq": ("Groq", "AI / LLM Provider", "Groq LLM inference SDK"),
+    "groq-sdk": ("Groq", "AI / LLM Provider", "Groq TypeScript/JS SDK"),
     "tavily-python": ("Tavily", "AI Search / RAG Provider", "Tavily web search API SDK"),
     "chromadb": ("Chroma", "Vector Database", "Chroma vector store client"),
     "@azure/openai": ("Microsoft Azure", "AI / Cloud Platform", "Azure OpenAI TypeScript/JS SDK"),
@@ -225,8 +278,24 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _sanitize_utf8(text: str) -> str:
+    """Escape any lone surrogates so UTF-8 encoding never raises UnicodeEncodeError (A-5)."""
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        return text.encode("utf-8", errors="backslashreplace").decode("utf-8", errors="replace")
+
+
+def _normalize_pkg_name(name: str) -> str:
+    low = name.strip().lower()
+    if low.startswith("@"):
+        return low
+    return re.sub(r"[-_.]+", "-", low)
+
+
 def _sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_sanitize_utf8(text).encode("utf-8")).hexdigest()
 
 
 _HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$")
@@ -358,6 +427,37 @@ def _is_probably_binary(raw: bytes) -> bool:
     return False
 
 
+def _redact_metadata(value: Any) -> tuple[Any, int]:
+    """Recursively redact recognized secrets in metadata string values (S-7)."""
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        total = 0
+        out_dict: dict[Any, Any] = {}
+        for k, v in value.items():
+            clean_v, cnt = _redact_metadata(v)
+            total += cnt
+            out_dict[k] = clean_v
+        return out_dict, total
+    if isinstance(value, list):
+        total = 0
+        out_list: list[Any] = []
+        for item in value:
+            clean_item, cnt = _redact_metadata(item)
+            total += cnt
+            out_list.append(clean_item)
+        return out_list, total
+    if isinstance(value, tuple):
+        total = 0
+        out_items: list[Any] = []
+        for item in value:
+            clean_item, cnt = _redact_metadata(item)
+            total += cnt
+            out_items.append(clean_item)
+        return tuple(out_items), total
+    return value, 0
+
+
 def _extract_snippet(
     lines: list[str],
     line_start: int,
@@ -365,18 +465,24 @@ def _extract_snippet(
     context: int = 2,
     *,
     explicit_secrets: list[str] | None = None,
+    pem_lines: set[int] | None = None,
+    is_config_file: bool = False,
 ) -> tuple[str, int]:
-    """Extract a 1-indexed line range with small context window, redacting raw lines BEFORE numbering."""
+    """Extract a 1-indexed line range with small context window, omitting PEM key lines and redacting raw lines BEFORE numbering."""
     idx_start = max(0, line_start - 1 - context)
     idx_end = min(len(lines), line_end + context)
-    slice_lines = list(lines[idx_start:idx_end])
+    resolved_pem_lines = pem_lines if pem_lines is not None else find_pem_private_key_lines(lines)
 
-    # First redact line-by-line on raw unprefixed lines using two-layer snippet redaction (D13)
-    # so ^-anchored (.env) patterns and broad secret-key context-line patterns match reliably.
+    # First omit any file-level PEM private key lines (S-8), then redact remaining raw lines via two-layer redaction (D13 / A-10)
     redacted_lines: list[str] = []
     total_redactions = 0
-    for raw_line in slice_lines:
-        clean_line, cnt = redact_snippet_line(raw_line)
+    for abs_idx in range(idx_start, idx_end):
+        if abs_idx in resolved_pem_lines:
+            redacted_lines.append("[PEM private key omitted]")
+            total_redactions += 1
+            continue
+        raw_line = lines[abs_idx]
+        clean_line, cnt = redact_snippet_line(raw_line, is_config_file=is_config_file)
         total_redactions += cnt
         if explicit_secrets:
             for secret_val in explicit_secrets:
@@ -402,6 +508,8 @@ class _FactCollector:
         self.facts: list[Fact] = []
         self._counters: dict[str, int] = {}
         self.total_redactions: int = 0
+        self._pem_cache_id: int | None = None
+        self._pem_cache_lines: set[int] = set()
 
     def add(
         self,
@@ -425,18 +533,25 @@ class _FactCollector:
         self._counters[prefix] = self._counters.get(prefix, 0) + 1
         fact_id = f"FACT-{prefix}-{self._counters[prefix]:03d}"
         safe_summary, summary_redactions = redact_text(summary)
+        safe_metadata, meta_redactions = _redact_metadata(metadata or {})
         if snippet_override is not None:
             redacted_snippet = snippet_override
             snippet_redactions = 1 if require_redaction else 0
         else:
+            lines_id = id(lines)
+            if self._pem_cache_id != lines_id:
+                self._pem_cache_id = lines_id
+                self._pem_cache_lines = find_pem_private_key_lines(lines)
             redacted_snippet, snippet_redactions = _extract_snippet(
                 lines,
                 line_start,
                 line_end,
                 context=context,
                 explicit_secrets=explicit_secrets,
+                pem_lines=self._pem_cache_lines,
+                is_config_file=_classify_secret_file_kind(file_path)[0],
             )
-        redactions = summary_redactions + snippet_redactions
+        redactions = summary_redactions + meta_redactions + snippet_redactions
         if require_redaction and redactions == 0:
             raise RuntimeError(
                 f"Secret redaction invariant failed for {fact_id} at {file_path}:{line_start} (redactions_applied == 0)"
@@ -455,7 +570,7 @@ class _FactCollector:
             snippet_sha256=_sha256_text(redacted_snippet),
             redacted_snippet=redacted_snippet,
             redactions_applied=redactions,
-            metadata=metadata or {},
+            metadata=safe_metadata,
         )
         self.facts.append(fact)
         return fact
@@ -638,6 +753,240 @@ def _has_non_empty_js_input_schema(window: str) -> bool:
     return True
 
 
+_UNRESOLVED = object()
+_HSTS_MAX_AGE_RE = re.compile(r"(?i)\bmax-age\s*=\s*([1-9]\d*)\b")
+_SECRET_ENV_TAIL_WORDS: frozenset[str] = frozenset(
+    {
+        "KEY",
+        "SECRET",
+        "TOKEN",
+        "PASSWORD",
+        "PASSWD",
+        "PWD",
+        "PASS",
+        "PASSPHRASE",
+        "CREDENTIALS",
+        "CREDENTIAL",
+        "APIKEY",
+        "AUTH",
+    }
+)
+_RBAC_NEGATION_PREFIXES: tuple[str, ...] = (
+    "disable_",
+    "skip_",
+    "bypass_",
+    "no_",
+    "without_",
+    "ignore_",
+)
+_AUTHZ_LIB_PREFIXES: tuple[str, ...] = (
+    "fastapi_permissions",
+    "casbin",
+    "oso",
+    "flask_principal",
+    "flask_security",
+    "django.contrib.auth",
+    "rest_framework.permissions",
+    "starlette.authentication",
+    "authlib",
+    "permit",
+    "cerbos",
+    "guardian",
+    "rules",
+    "rbac",
+    "accesscontrol",
+    "permissions",
+)
+
+
+def _is_secret_env_var_name(name: str) -> bool:
+    """Word-boundary check (S-3): last underscore/hyphen segment must be a secret noun (not MAX_TOKENS/KEYBOARD_LAYOUT)."""
+    parts = [p for p in re.split(r"[_-]+", name.strip().upper()) if p]
+    return bool(parts) and parts[-1] in _SECRET_ENV_TAIL_WORDS
+
+
+def _is_fallback_placeholder(value: str) -> bool:
+    stripped = value.strip()
+    if not stripped:
+        return True
+    if stripped.startswith("<") and stripped.endswith(">"):
+        return True
+    return _redactor_is_placeholder(stripped, pattern_name="quoted_secret_assignment")
+
+
+def _is_trivial_py_body(body: list[ast.stmt]) -> bool:
+    """Return True if a function/class body is effectively empty, `pass`, `...`, `return`, `return None`, or `return True`."""
+    stmts = list(body)
+    if (
+        stmts
+        and isinstance(stmts[0], ast.Expr)
+        and isinstance(stmts[0].value, ast.Constant)
+        and isinstance(stmts[0].value.value, str)
+    ):
+        stmts = stmts[1:]
+    if not stmts:
+        return True
+    if len(stmts) == 1:
+        only = stmts[0]
+        if isinstance(only, ast.Pass):
+            return True
+        if isinstance(only, ast.Expr) and isinstance(only.value, ast.Constant) and only.value.value is Ellipsis:
+            return True
+        if isinstance(only, ast.Return):
+            if only.value is None:
+                return True
+            if isinstance(only.value, ast.Constant) and only.value.value in (None, True):
+                return True
+    return False
+
+
+def _eval_py_const(node: ast.AST | None, const_map: dict[str, Any]) -> Any:
+    """Resolve literals, module constants, tuples/lists/sets, dicts, and dict(...) calls; returns _UNRESOLVED otherwise."""
+    if node is None:
+        return _UNRESOLVED
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        return const_map.get(node.id, _UNRESOLVED)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        items: list[Any] = []
+        for el in node.elts:
+            val = _eval_py_const(el, const_map)
+            if val is _UNRESOLVED:
+                return _UNRESOLVED
+            items.append(val)
+        return tuple(items) if isinstance(node, ast.Tuple) else items
+    if isinstance(node, ast.Dict):
+        out: dict[Any, Any] = {}
+        for k_node, v_node in zip(node.keys, node.values):
+            if k_node is None:
+                return _UNRESOLVED
+            kv = _eval_py_const(k_node, const_map)
+            vv = _eval_py_const(v_node, const_map)
+            if kv is _UNRESOLVED or vv is _UNRESOLVED:
+                return _UNRESOLVED
+            out[kv] = vv
+        return out
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dict":
+        if node.args:
+            return _UNRESOLVED
+        out_kw: dict[str, Any] = {}
+        for kw in node.keywords:
+            if kw.arg is None:
+                return _UNRESOLVED
+            vv = _eval_py_const(kw.value, const_map)
+            if vv is _UNRESOLVED:
+                return _UNRESOLVED
+            out_kw[kw.arg] = vv
+        return out_kw
+    return _UNRESOLVED
+
+
+def _mask_js_comments_and_strings(content: str, *, mask_strings: bool = True) -> str:
+    """Linear-time JS/TS comment (and optional string/template) masker preserving newlines for exact line numbers."""
+    out: list[str] = []
+    i = 0
+    n = len(content)
+    while i < n:
+        ch = content[i]
+        nxt = content[i + 1] if i + 1 < n else ""
+        # Line comment //
+        if ch == "/" and nxt == "/":
+            out.append("  ")
+            i += 2
+            while i < n and content[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        # Block comment /* ... */
+        if ch == "/" and nxt == "*":
+            out.append("  ")
+            i += 2
+            while i < n:
+                if content[i] == "*" and i + 1 < n and content[i + 1] == "/":
+                    out.append("  ")
+                    i += 2
+                    break
+                out.append("\n" if content[i] == "\n" else " ")
+                i += 1
+            continue
+        # Strings & template literals
+        if ch in ('"', "'", "`"):
+            quote = ch
+            out.append(" " if mask_strings else ch)
+            i += 1
+            while i < n:
+                c = content[i]
+                if c == "\\" and i + 1 < n:
+                    if mask_strings:
+                        out.append(" ")
+                        out.append("\n" if content[i + 1] == "\n" else " ")
+                    else:
+                        out.append(c)
+                        out.append(content[i + 1])
+                    i += 2
+                    continue
+                if c == quote:
+                    out.append(" " if mask_strings else c)
+                    i += 1
+                    break
+                if c == "\n" and quote != "`":
+                    out.append("\n")
+                    i += 1
+                    break
+                out.append("\n" if c == "\n" else (" " if mask_strings else c))
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+_COMMERCIAL_PY_LLM_MODULES: frozenset[str] = frozenset(
+    {
+        "openai",
+        "anthropic",
+        "litellm",
+        "cohere",
+        "groq",
+        "mistralai",
+        "google.generativeai",
+        "langchain_openai",
+        "langchain_anthropic",
+    }
+)
+_COMMERCIAL_JS_LLM_PACKAGES: frozenset[str] = frozenset(
+    {
+        "openai",
+        "@anthropic-ai/sdk",
+        "@ai-sdk/openai",
+        "@langchain/openai",
+        "@google/generative-ai",
+        "groq-sdk",
+        "cohere-ai",
+        "@mistralai/mistralai",
+    }
+)
+
+
+def _walk_reachable_py_ast(root_node: ast.AST) -> list[ast.AST]:
+    """Walk Python AST skipping literal dead `if False:` / `if 0:` / `if None:` branches (A-2)."""
+    result: list[ast.AST] = []
+    stack: list[ast.AST] = [root_node]
+    while stack:
+        cur = stack.pop()
+        result.append(cur)
+        if isinstance(cur, ast.If) and isinstance(cur.test, ast.Constant) and cur.test.value in (False, 0, None):
+            # Only walk orelse branch, skip dead body
+            stack.append(cur.test)
+            for child in reversed(cur.orelse):
+                stack.append(child)
+            continue
+        for child in reversed(list(ast.iter_child_nodes(cur))):
+            stack.append(child)
+    return result
+
+
 def _literal_str(node: ast.AST | None) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
@@ -652,18 +1001,45 @@ def _analyze_python_file(
     collector: _FactCollector | _RiskOnlyCollector,
     *,
     imported_sdks: dict[str, tuple[tuple[str, ...], str, int, str, list[str]]] | None = None,
+    prod_py_defs: dict[str, bool] | None = None,
+) -> dict[str, int]:
+    """Deterministic Python AST analyzer with file-level RecursionError/SyntaxError/ValueError guard (R4-5)."""
+    try:
+        return _analyze_python_file_impl(
+            rel_path,
+            content,
+            lines,
+            file_sha256,
+            collector,
+            imported_sdks=imported_sdks,
+            prod_py_defs=prod_py_defs,
+        )
+    except (SyntaxError, RecursionError, ValueError):
+        return {"dangerous_exec": 0, "env_secret_reads": 0, "parse_failed": 1, "exec_incomplete": 0}
+
+
+def _analyze_python_file_impl(
+    rel_path: str,
+    content: str,
+    lines: list[str],
+    file_sha256: str,
+    collector: _FactCollector | _RiskOnlyCollector,
+    *,
+    imported_sdks: dict[str, tuple[tuple[str, ...], str, int, str, list[str]]] | None = None,
+    prod_py_defs: dict[str, bool] | None = None,
 ) -> dict[str, int]:
     """Deterministic Python AST analyzer for LLM SDKs, MCP tools, dangerous exec, and auth."""
     counters = {"dangerous_exec": 0, "env_secret_reads": 0, "parse_failed": 0, "exec_incomplete": 0}
     try:
         tree = ast.parse(content, filename=rel_path)
-    except SyntaxError:
+    except (SyntaxError, RecursionError, ValueError):
         counters["parse_failed"] = 1
         return counters
 
     imported_modules: set[str] = set()
     alias_map: dict[str, str] = {}
     star_imported_exec_modules: set[str] = set()
+    comm_llm_imports: dict[str, list[int]] = {}
 
     def _record_py_sdk_import(mod_name: str, ln_no: int) -> None:
         if imported_sdks is None:
@@ -678,21 +1054,35 @@ def _analyze_python_file(
                 imported_sdks[cand] = (_PY_IMPORT_TO_CATALOG_PKGS[cand], rel_path, ln_no, file_sha256, lines)
                 break
 
-    for node in ast.walk(tree):
+    reachable_nodes = _walk_reachable_py_ast(tree)
+
+    for node in reachable_nodes:
         if isinstance(node, ast.Import):
             ln_no = getattr(node, "lineno", 1)
             for alias in node.names:
-                imported_modules.add(alias.name.split(".")[0])
+                top_mod = alias.name.split(".")[0]
+                imported_modules.add(top_mod)
                 imported_modules.add(alias.name)
                 _record_py_sdk_import(alias.name, ln_no)
                 if alias.asname:
                     alias_map[alias.asname] = alias.name
+                # A-2 & R4-3: Commercial LLM SDK import (deduplicated per file + top-level package)
+                if alias.name in _COMMERCIAL_PY_LLM_MODULES or top_mod in _COMMERCIAL_PY_LLM_MODULES:
+                    comm_pkg = (
+                        "google.generativeai"
+                        if alias.name == "google.generativeai" or alias.name.startswith("google.generativeai.")
+                        else top_mod
+                    )
+                    comm_llm_imports.setdefault(comm_pkg, []).append(ln_no)
         elif isinstance(node, ast.ImportFrom) and node.module:
             ln_no = getattr(node, "lineno", 1)
-            imported_modules.add(node.module.split(".")[0])
+            top_mod = node.module.split(".")[0]
+            imported_modules.add(top_mod)
             imported_modules.add(node.module)
             _record_py_sdk_import(node.module, ln_no)
+            imported_names_from_mod: set[str] = set()
             for alias in node.names:
+                imported_names_from_mod.add(alias.name)
                 if alias.name == "*":
                     if node.module in _STAR_IMPORT_BINDINGS:
                         star_imported_exec_modules.add(node.module)
@@ -702,6 +1092,43 @@ def _analyze_python_file(
                 _record_py_sdk_import(f"{node.module}.{alias.name}", ln_no)
                 bound = alias.asname or alias.name
                 alias_map[bound] = f"{node.module}.{alias.name}"
+            # A-2 & R4-3: Commercial LLM SDK import (exception: `from openai import AzureOpenAI / AsyncAzureOpenAI` only)
+            is_comm_mod = node.module in _COMMERCIAL_PY_LLM_MODULES or top_mod in _COMMERCIAL_PY_LLM_MODULES
+            if is_comm_mod:
+                azure_only_openai = node.module == "openai" and imported_names_from_mod <= {
+                    "AzureOpenAI",
+                    "AsyncAzureOpenAI",
+                }
+                azure_only_lc = node.module == "langchain_openai" and imported_names_from_mod <= {
+                    "AzureChatOpenAI",
+                    "AzureOpenAIEmbeddings",
+                }
+                if not azure_only_openai and not azure_only_lc:
+                    comm_pkg = (
+                        "google.generativeai"
+                        if node.module == "google.generativeai" or node.module.startswith("google.generativeai.")
+                        else top_mod
+                    )
+                    comm_llm_imports.setdefault(comm_pkg, []).append(ln_no)
+
+    for comm_pkg, imp_lines in comm_llm_imports.items():
+        unique_lines = sorted(set(imp_lines))
+        first_ln = unique_lines[0]
+        line_cnt = len(unique_lines)
+        cnt_note = f" ({line_cnt} import lines)" if line_cnt > 1 else ""
+        collector.add(
+            domain="llm_ai_sdk",
+            prefix="LLM",
+            control_tags=["llm_sdk_detected", "llm_direct_commercial_client"],
+            summary=f"Commercial LLM SDK package `{comm_pkg}` imported in production code{cnt_note}.",
+            signal="info",
+            file_path=rel_path,
+            line_start=first_ln,
+            line_end=first_ln,
+            file_sha256=file_sha256,
+            lines=lines,
+            metadata={"provider": comm_pkg, "import_based": True, "import_line_count": line_cnt},
+        )
 
     # Two-pass simple assignment alias resolution (e.g., sp = subprocess, e = eval, fn = getattr(os, 'system'))
     assign_nodes = [
@@ -740,6 +1167,29 @@ def _analyze_python_file(
                 for tname in target_names:
                     if tname != resolved_rhs:
                         alias_map[tname] = resolved_rhs
+
+    # Populate module-level constant map (2 passes) for JWT options/algorithms, HSTS values, and verify=False (S-2 / S-3)
+    const_map: dict[str, Any] = {}
+    for _ in range(2):
+        for stmt in tree.body:
+            if isinstance(stmt, ast.Assign):
+                val = _eval_py_const(stmt.value, const_map)
+                if val is not _UNRESOLVED:
+                    for t in stmt.targets:
+                        if isinstance(t, ast.Name):
+                            const_map[t.id] = val
+            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None and isinstance(stmt.target, ast.Name):
+                val = _eval_py_const(stmt.value, const_map)
+                if val is not _UNRESOLVED:
+                    const_map[stmt.target.id] = val
+
+    # Record production function/class definitions & non-trivial body status for cross-file RBAC resolution (S-3)
+    if prod_py_defs is not None:
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                non_triv = not _is_trivial_py_body(n.body)
+                if non_triv or n.name not in prod_py_defs:
+                    prod_py_defs[n.name] = non_triv
 
     # Build parent map and track FastAPI Depends()/Security() usages, decorators, and auth scheme bindings (A-1)
     parent_map: dict[int, ast.AST] = {}
@@ -788,9 +1238,9 @@ def _analyze_python_file(
     _RBAC_TOKENS = ("require_role", "require_permission", "check_role", "rolechecker", "enforce_rbac")
     rbac_applied_names: set[str] = set()
 
-    # Walk AST statements/expressions in deterministic line order
+    # Walk reachable AST statements/expressions in deterministic line order (skips literal `if False:` dead branches)
     nodes_ordered = sorted(
-        (n for n in ast.walk(tree) if hasattr(n, "lineno")),
+        (n for n in reachable_nodes if hasattr(n, "lineno")),
         key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0)),
     )
 
@@ -805,6 +1255,13 @@ def _analyze_python_file(
             call_name = _get_call_name(node.func)
             low_name = call_name.lower()
             kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+
+            # A-12: Dynamic SDK import tracking via importlib.import_module("...") / __import__("...")
+            dyn_imp_resolved = _resolve_alias(call_name, alias_map)
+            if dyn_imp_resolved in ("importlib.import_module", "__import__", "builtins.__import__") and node.args:
+                dyn_mod_lit = _literal_str(node.args[0])
+                if dyn_mod_lit:
+                    _record_py_sdk_import(dyn_mod_lit, lineno)
 
             # --- LLM / AI SDK Detection ---
             if call_name in ("OpenAI", "AsyncOpenAI", "openai.OpenAI", "openai.AsyncOpenAI"):
@@ -872,8 +1329,15 @@ def _analyze_python_file(
                     metadata={"provider": provider, "call": call_name, "custom_base_url": has_custom_base_url},
                 )
 
-            elif call_name in ("genai.Client", "google.genai.Client") or low_name.endswith("vertexai.init"):
-                is_vertex = _literal_bool(kw_map.get("vertexai")) is True or "vertexai" in low_name
+            elif (
+                call_name in ("genai.Client", "google.genai.Client")
+                or (
+                    _resolve_alias(call_name, alias_map) == "vertexai.init"
+                    and "vertexai" in imported_modules
+                )
+            ):
+                resolved_v = _resolve_alias(call_name, alias_map)
+                is_vertex = _literal_bool(kw_map.get("vertexai")) is True or resolved_v == "vertexai.init"
                 if is_vertex:
                     tags = ["llm_sdk_detected", "enterprise_ai_endpoint", "google_vertex_ai"]
                     summary = f"Google Cloud Vertex AI SDK client initialized via `{call_name}()`."
@@ -1037,19 +1501,22 @@ def _analyze_python_file(
                         metadata={"call": call_name, "store": True},
                     )
 
-            # --- MCP / Agent Tool Definitions ---
+            # --- MCP / Agent Tool Definitions (A-1) ---
+            resolved_mcp_call = _resolve_alias(call_name, alias_map)
             has_mcp_py_import = "mcp" in imported_modules or "fastmcp" in imported_modules
             mcp_kw_present = bool(
                 {"annotations", "inputSchema", "input_schema", "readOnlyHint", "destructiveHint", "read_only_hint", "destructive_hint"}
                 & set(kw_map.keys())
             )
             is_mcp_tool_call = False
-            if call_name in ("ToolAnnotations", "types.ToolAnnotations"):
+            if call_name in ("ToolAnnotations", "types.ToolAnnotations") or resolved_mcp_call.endswith(".ToolAnnotations"):
                 is_mcp_tool_call = has_mcp_py_import or mcp_kw_present
-            elif call_name in ("Tool", "types.Tool"):
-                # Only treat Tool / types.Tool as MCP when mcp/fastmcp is imported (prevents google.genai.types.Tool FPs)
+            elif resolved_mcp_call in ("mcp.types.Tool", "fastmcp.types.Tool") or (
+                call_name in ("Tool", "types.Tool", "mcp.types.Tool") and has_mcp_py_import
+            ):
+                # Only treat Tool / types.Tool / aliased mcp.types.Tool as MCP when mcp/fastmcp is imported
                 is_mcp_tool_call = has_mcp_py_import
-            elif call_name.endswith(".tool"):
+            elif call_name.endswith((".tool", ".add_tool")):
                 receiver = call_name.rsplit(".", 1)[0].lower()
                 receiver_is_mcp = any(tok in receiver for tok in ("mcp", "server", "fastmcp"))
                 is_mcp_tool_call = receiver_is_mcp or mcp_kw_present or (has_mcp_py_import and bool(node.args or kw_map))
@@ -1253,7 +1720,48 @@ def _analyze_python_file(
                     metadata={"call": resolved_call or call_name},
                 )
 
-            # --- Authentication & RBAC Detection ---
+            # --- TLS Verification Disabled Detection (S-2) ---
+            verify_kw = kw_map.get("verify")
+            if verify_kw is not None and _eval_py_const(verify_kw, const_map) is False:
+                if (
+                    resolved_call.startswith(("requests.", "httpx."))
+                    or short_call in ("get", "post", "put", "delete", "patch", "head", "options", "request", "Client", "AsyncClient")
+                ):
+                    key = ("tls_disabled", lineno)
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        collector.add(
+                            domain="iac_encryption_infra",
+                            prefix="TLS",
+                            control_tags=["tls_verification_disabled"],
+                            summary=f"TLS certificate verification disabled (`verify=False`) in `{resolved_call or call_name}()`.",
+                            signal="risk",
+                            file_path=rel_path,
+                            line_start=lineno,
+                            line_end=end_lineno,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"call": resolved_call or call_name},
+                        )
+            if resolved_call == "ssl._create_unverified_context":
+                key = ("tls_disabled", lineno)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="TLS",
+                        control_tags=["tls_verification_disabled"],
+                        summary="Unverified SSL/TLS context created via `ssl._create_unverified_context()`.",
+                        signal="risk",
+                        file_path=rel_path,
+                        line_start=lineno,
+                        line_end=end_lineno,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"call": resolved_call},
+                    )
+
+            # --- Authentication & RBAC Detection (S-3) ---
             short_call = call_name.rsplit(".", 1)[-1]
             if short_call in ("OAuth2PasswordBearer", "HTTPBearer"):
                 key = ("auth", lineno)
@@ -1264,7 +1772,23 @@ def _analyze_python_file(
                         id(node) in dep_direct_call_ids
                         or (bound_var is not None and bound_var in dep_referenced_names)
                     )
-                    if is_applied_scheme:
+                    auto_err_node = kw_map.get("auto_error")
+                    auto_err_val = _eval_py_const(auto_err_node, const_map) if auto_err_node is not None else True
+                    if auto_err_val is False or auto_err_val == 0:
+                        collector.add(
+                            domain="auth_access_control",
+                            prefix="IAM",
+                            control_tags=["auth_scheme_optional_auto_error_false"],
+                            summary=f"Auth scheme `{call_name}(auto_error=False)` allows unauthenticated requests by itself.",
+                            signal="info",
+                            file_path=rel_path,
+                            line_start=lineno,
+                            line_end=end_lineno,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"mechanism": call_name, "auto_error": False},
+                        )
+                    elif is_applied_scheme:
                         collector.add(
                             domain="auth_access_control",
                             prefix="IAM",
@@ -1292,27 +1816,71 @@ def _analyze_python_file(
                             lines=lines,
                             metadata={"mechanism": call_name, "unused": True},
                         )
-            elif call_name in (
-                "jwt.decode",
-                "jose.jwt.decode",
-                "PyJWT.decode",
-            ) or low_name.endswith(".jwt.decode"):
+            elif resolved_call.endswith(".get_unverified_claims") or resolved_call == "get_unverified_claims":
                 key = ("auth", lineno)
                 if key not in seen_keys:
                     seen_keys.add(key)
-                    call_src = ast.unparse(node)
-                    insecure_jwt = bool(
-                        re.search(r"""['"]verify_signature['"]\s*:\s*False\b""", call_src)
-                        or re.search(r"\bverify\s*=\s*False\b", call_src)
-                        or re.search(r"""algorithms\s*=\s*\[[^\]]*['"]none['"]""", call_src, re.IGNORECASE)
+                    collector.add(
+                        domain="auth_access_control",
+                        prefix="IAM",
+                        control_tags=["insecure_jwt_verification"],
+                        summary=f"Unverified JWT claims extraction via `{resolved_call}()` detected.",
+                        signal="risk",
+                        file_path=rel_path,
+                        line_start=lineno,
+                        line_end=end_lineno,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"mechanism": resolved_call, "insecure": True},
                     )
+            elif (
+                resolved_call in ("jwt.decode", "jose.jwt.decode", "PyJWT.decode", "pyjwt.decode")
+                or resolved_call.lower().endswith(".jwt.decode")
+            ):
+                key = ("auth", lineno)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    insecure_jwt = False
+                    unresolved_jwt = False
+
+                    verify_arg = kw_map.get("verify")
+                    if verify_arg is not None:
+                        v_val = _eval_py_const(verify_arg, const_map)
+                        if v_val is _UNRESOLVED:
+                            unresolved_jwt = True
+                        elif v_val is False or v_val == 0:
+                            insecure_jwt = True
+
+                    opts_arg = kw_map.get("options")
+                    if opts_arg is not None:
+                        o_val = _eval_py_const(opts_arg, const_map)
+                        if o_val is _UNRESOLVED or not isinstance(o_val, dict):
+                            unresolved_jwt = True
+                        else:
+                            vs = o_val.get("verify_signature", True)
+                            if vs is False or vs == 0:
+                                insecure_jwt = True
+
+                    algs_arg = kw_map.get("algorithms")
+                    if algs_arg is None and len(node.args) >= 3 and isinstance(node.args[2], (ast.List, ast.Tuple, ast.Set)):
+                        algs_arg = node.args[2]
+                    if algs_arg is not None:
+                        a_val = _eval_py_const(algs_arg, const_map)
+                        if a_val is _UNRESOLVED:
+                            unresolved_jwt = True
+                        elif isinstance(a_val, (list, tuple, set)):
+                            if any(isinstance(x, str) and x.lower() == "none" for x in a_val):
+                                insecure_jwt = True
+                        elif isinstance(a_val, str) and a_val.lower() == "none":
+                            insecure_jwt = True
+
                     if insecure_jwt:
                         collector.add(
                             domain="auth_access_control",
                             prefix="IAM",
                             control_tags=["insecure_jwt_verification"],
                             summary=(
-                                f"Insecure JWT decoding via `{call_name}()` detected "
+                                f"Insecure JWT decoding via `{resolved_call}()` detected "
                                 f"(`verify_signature=False`, `verify=False`, or `alg=none`)."
                             ),
                             signal="risk",
@@ -1321,24 +1889,41 @@ def _analyze_python_file(
                             line_end=end_lineno,
                             file_sha256=file_sha256,
                             lines=lines,
-                            metadata={"mechanism": call_name, "insecure": True},
+                            metadata={"mechanism": resolved_call, "insecure": True},
+                        )
+                    elif unresolved_jwt:
+                        collector.add(
+                            domain="auth_access_control",
+                            prefix="IAM",
+                            control_tags=["jwt_verification_unresolved"],
+                            summary=(
+                                f"JWT decode call `{resolved_call}()` uses non-literal `options`, `algorithms`, or `verify` "
+                                "arguments that could not be statically resolved."
+                            ),
+                            signal="warning",
+                            file_path=rel_path,
+                            line_start=lineno,
+                            line_end=end_lineno,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"mechanism": resolved_call, "unresolved": True},
                         )
                     else:
                         collector.add(
                             domain="auth_access_control",
                             prefix="IAM",
                             control_tags=["auth_jwt_oauth"],
-                            summary=f"JWT signature decoding pattern detected via `{call_name}()`.",
+                            summary=f"JWT signature decoding pattern detected via `{resolved_call}()`.",
                             signal="positive",
                             file_path=rel_path,
                             line_start=lineno,
                             line_end=end_lineno,
                             file_sha256=file_sha256,
                             lines=lines,
-                            metadata={"mechanism": call_name},
+                            metadata={"mechanism": resolved_call},
                         )
 
-            if any(tok in low_name for tok in _RBAC_TOKENS):
+            if any(tok in low_name for tok in _RBAC_TOKENS) and not short_call.lower().startswith(_RBAC_NEGATION_PREFIXES):
                 enc_fn = _enclosing_func_name(node)
                 is_self_call = enc_fn is not None and enc_fn.lower() == short_call.lower()
                 is_rbac_applied = (
@@ -1347,6 +1932,7 @@ def _analyze_python_file(
                     or (enc_fn is not None and not is_self_call)
                 )
                 if is_rbac_applied:
+                    is_auth_lib = resolved_call.lower().startswith(_AUTHZ_LIB_PREFIXES)
                     rbac_applied_names.add(short_call.lower())
                     key = ("rbac", lineno)
                     if key not in seen_keys:
@@ -1362,14 +1948,17 @@ def _analyze_python_file(
                             line_end=end_lineno,
                             file_sha256=file_sha256,
                             lines=lines,
-                            metadata={"rbac_call": call_name},
+                            metadata={"rbac_call": call_name, "rbac_short": short_call, "rbac_auth_lib": is_auth_lib},
                         )
             elif short_call in ("Depends", "Security"):
                 for arg in node.args:
                     if isinstance(arg, (ast.Name, ast.Attribute)):
                         arg_name = _get_call_name(arg)
-                        if any(tok in arg_name.lower() for tok in _RBAC_TOKENS):
-                            rbac_applied_names.add(arg_name.rsplit(".", 1)[-1].lower())
+                        arg_short = arg_name.rsplit(".", 1)[-1]
+                        if any(tok in arg_name.lower() for tok in _RBAC_TOKENS) and not arg_short.lower().startswith(_RBAC_NEGATION_PREFIXES):
+                            arg_resolved = _resolve_alias(arg_name, alias_map)
+                            is_auth_lib = arg_resolved.lower().startswith(_AUTHZ_LIB_PREFIXES)
+                            rbac_applied_names.add(arg_short.lower())
                             key = ("rbac", lineno)
                             if key not in seen_keys:
                                 seen_keys.add(key)
@@ -1384,50 +1973,164 @@ def _analyze_python_file(
                                     line_end=end_lineno,
                                     file_sha256=file_sha256,
                                     lines=lines,
-                                    metadata={"rbac_call": arg_name},
+                                    metadata={"rbac_call": arg_name, "rbac_short": arg_short, "rbac_auth_lib": is_auth_lib},
                                 )
 
-            # --- TLS / HTTPS Middleware ---
-            if call_name == "HTTPSRedirectMiddleware" or (
-                call_name.endswith(".add_middleware")
-                and node.args
-                and _get_call_name(node.args[0]) == "HTTPSRedirectMiddleware"
-            ):
-                collector.add(
-                    domain="iac_encryption_infra",
-                    prefix="TLS",
-                    control_tags=["encryption_in_transit", "tls_enforced"],
-                    summary="Application-layer HTTPS redirect middleware (`HTTPSRedirectMiddleware`) enabled.",
-                    signal="positive",
-                    file_path=rel_path,
-                    line_start=lineno,
-                    line_end=end_lineno,
-                    file_sha256=file_sha256,
-                    lines=lines,
-                    metadata={"middleware": "HTTPSRedirectMiddleware"},
-                )
+            # --- TLS / HTTPS Middleware (S-2: must resolve to Starlette/FastAPI HTTPSRedirectMiddleware passed to add_middleware/Middleware) ---
+            if (call_name.endswith(".add_middleware") or resolved_call.endswith(".Middleware") or short_call == "Middleware") and node.args:
+                mw_resolved = _resolve_alias(_get_call_name(node.args[0]), alias_map)
+                if mw_resolved in (
+                    "fastapi.middleware.httpsredirect.HTTPSRedirectMiddleware",
+                    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware",
+                ):
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="TLS",
+                        control_tags=["encryption_in_transit", "tls_enforced"],
+                        summary="Application-layer HTTPS redirect middleware (`HTTPSRedirectMiddleware`) enabled.",
+                        signal="positive",
+                        file_path=rel_path,
+                        line_start=lineno,
+                        line_end=end_lineno,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"middleware": mw_resolved},
+                    )
 
-            # --- Environment-based Secret Loading ---
-            if resolved_call in ("os.getenv", "os.environ.get"):
+            # --- Environment-based Secret Loading (S-3: word-boundary names + literal fallback check) ---
+            if resolved_call in ("os.getenv", "os.environ.get", "os.environ.setdefault"):
                 arg0 = _literal_str(node.args[0]) if node.args else ""
-                if arg0 and any(k in arg0.upper() for k in ("KEY", "SECRET", "TOKEN", "PASSWORD")):
-                    counters["env_secret_reads"] += 1
+                if arg0 and _is_secret_env_var_name(arg0):
+                    default_node = node.args[1] if len(node.args) >= 2 else kw_map.get("default")
+                    default_lit = _literal_str(default_node)
+                    if default_lit is not None and not _is_fallback_placeholder(default_lit):
+                        key = ("env_fallback", lineno, arg0)
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            collector.add(
+                                domain="iac_encryption_infra",
+                                prefix="SEC",
+                                control_tags=["env_secret_literal_fallback"],
+                                summary=f"Secret environment lookup `{arg0}` includes a non-empty literal fallback value.",
+                                signal="warning",
+                                file_path=rel_path,
+                                line_start=lineno,
+                                line_end=end_lineno,
+                                file_sha256=file_sha256,
+                                lines=lines,
+                                metadata={"env_var": arg0},
+                                explicit_secrets=[default_lit],
+                            )
+                    elif resolved_call in ("os.getenv", "os.environ.get"):
+                        counters["env_secret_reads"] += 1
 
-        # 1b. Environment-based Secret Loading via os.environ["..."] (Load context only)
+        # 1b. Environment-based Secret Loading via os.environ["..."] (Load context only, word-boundary)
         elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
             base_name = _resolve_alias(_get_call_name(node.value), alias_map)
             if base_name == "os.environ":
                 key_lit = _literal_str(node.slice)
-                if key_lit and any(k in key_lit.upper() for k in ("KEY", "SECRET", "TOKEN", "PASSWORD")):
+                if key_lit and _is_secret_env_var_name(key_lit):
                     counters["env_secret_reads"] += 1
 
-        # 2. Analyze Function Definitions (bare RBAC decorators; unused RBAC defs are info-only)
+        # 1c. Python `os.getenv("SECRET") or "<literal>"` fallback detection (S-3)
+        elif isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or) and len(node.values) >= 2:
+            env_var_found = ""
+            for val_node in node.values[:-1]:
+                if isinstance(val_node, ast.Call):
+                    rc = _resolve_alias(_get_call_name(val_node.func), alias_map)
+                    if rc in ("os.getenv", "os.environ.get") and val_node.args:
+                        k_lit = _literal_str(val_node.args[0])
+                        if k_lit and _is_secret_env_var_name(k_lit):
+                            env_var_found = k_lit
+                            break
+                elif isinstance(val_node, ast.Subscript):
+                    if _resolve_alias(_get_call_name(val_node.value), alias_map) == "os.environ":
+                        k_lit = _literal_str(val_node.slice)
+                        if k_lit and _is_secret_env_var_name(k_lit):
+                            env_var_found = k_lit
+                            break
+            if env_var_found:
+                for rhs_node in node.values[1:]:
+                    rhs_lit = _literal_str(rhs_node)
+                    if rhs_lit is not None and not _is_fallback_placeholder(rhs_lit):
+                        key = ("env_fallback", lineno, env_var_found)
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            collector.add(
+                                domain="iac_encryption_infra",
+                                prefix="SEC",
+                                control_tags=["env_secret_literal_fallback"],
+                                summary=f"Secret environment lookup `{env_var_found}` falls back to a non-empty literal via `or`.",
+                                signal="warning",
+                                file_path=rel_path,
+                                line_start=lineno,
+                                line_end=end_lineno,
+                                file_sha256=file_sha256,
+                                lines=lines,
+                                metadata={"env_var": env_var_found},
+                                explicit_secrets=[rhs_lit],
+                            )
+
+        # 1d. ssl.CERT_NONE / ssl.PROTOCOL_TLSv1 / ssl.PROTOCOL_TLSv1_1 references (S-2)
+        elif isinstance(node, (ast.Attribute, ast.Name)):
+            resolved_ref = _resolve_alias(_get_call_name(node), alias_map)
+            if resolved_ref in ("ssl.CERT_NONE", "ssl.PROTOCOL_TLSv1", "ssl.PROTOCOL_TLSv1_1"):
+                key = ("tls_disabled", lineno)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="TLS",
+                        control_tags=["tls_verification_disabled"],
+                        summary=f"Insecure SSL/TLS constant `{resolved_ref}` referenced.",
+                        signal="risk",
+                        file_path=rel_path,
+                        line_start=lineno,
+                        line_end=end_lineno,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"symbol": resolved_ref},
+                    )
+
+        # 2. Analyze Function Definitions (bare RBAC decorators, bare @mcp.tool decorators; unused RBAC defs are info-only)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            has_mcp_py_import = "mcp" in imported_modules or "fastmcp" in imported_modules
             for dec in node.decorator_list:
+                if isinstance(dec, ast.Attribute) and dec.attr == "tool":
+                    recv_low = _get_call_name(dec.value).lower()
+                    if has_mcp_py_import or any(tok in recv_low for tok in ("mcp", "server", "fastmcp")):
+                        dec_line = getattr(dec, "lineno", lineno)
+                        key = ("mcp_call", dec_line)
+                        if key not in seen_keys:
+                            seen_keys.add(key)
+                            collector.add(
+                                domain="mcp_agent_tools",
+                                prefix="MCP",
+                                control_tags=["mcp_tool_defined"],
+                                summary=(
+                                    f"Bare MCP tool decorator `@{_get_call_name(dec)}` on `{node.name}` "
+                                    "(no explicit inputSchema or readOnlyHint/destructiveHint annotations)."
+                                ),
+                                signal="positive",
+                                file_path=rel_path,
+                                line_start=dec_line,
+                                line_end=dec_line,
+                                file_sha256=file_sha256,
+                                lines=lines,
+                                metadata={
+                                    "tool_name": node.name,
+                                    "readOnlyHint": None,
+                                    "destructiveHint": None,
+                                    "has_input_schema": False,
+                                },
+                            )
                 if isinstance(dec, (ast.Name, ast.Attribute)):
                     dec_name = _get_call_name(dec)
-                    if any(tok in dec_name.lower() for tok in _RBAC_TOKENS):
-                        rbac_applied_names.add(dec_name.rsplit(".", 1)[-1].lower())
+                    dec_short = dec_name.rsplit(".", 1)[-1]
+                    if any(tok in dec_name.lower() for tok in _RBAC_TOKENS) and not dec_short.lower().startswith(_RBAC_NEGATION_PREFIXES):
+                        dec_resolved = _resolve_alias(dec_name, alias_map)
+                        is_auth_lib = dec_resolved.lower().startswith(_AUTHZ_LIB_PREFIXES)
+                        rbac_applied_names.add(dec_short.lower())
                         dec_line = getattr(dec, "lineno", lineno)
                         key = ("rbac", dec_line)
                         if key not in seen_keys:
@@ -1443,7 +2146,7 @@ def _analyze_python_file(
                                 line_end=dec_line,
                                 file_sha256=file_sha256,
                                 lines=lines,
-                                metadata={"rbac_call": dec_name},
+                                metadata={"rbac_call": dec_name, "rbac_short": dec_short, "rbac_auth_lib": is_auth_lib},
                             )
             low_fn = node.name.lower()
             if any(tok in low_fn for tok in _RBAC_TOKENS):
@@ -1510,31 +2213,32 @@ def _analyze_python_file(
                         },
                     )
 
-    # Check HSTS header ONLY via Python AST usage (assignment, subscript assignment, call arg, or dict key)
-    # Never match comments, docstrings, or bare string expression statements.
-    def _is_hsts_const(n: ast.AST | None) -> bool:
-        return (
-            isinstance(n, ast.Constant)
-            and isinstance(n.value, str)
-            and "strict-transport-security" in n.value.lower()
-        )
+    # Check HSTS header ONLY on header-setting statements with literal max-age >= 1 (S-2)
+    def _is_hsts_key(n: ast.AST | None) -> bool:
+        val = _eval_py_const(n, const_map)
+        return isinstance(val, str) and val.strip().lower() == "strict-transport-security"
+
+    def _is_valid_hsts_value(n: ast.AST | None) -> bool:
+        val = _eval_py_const(n, const_map)
+        return isinstance(val, str) and bool(_HSTS_MAX_AGE_RE.search(val))
 
     hsts_lineno: int | None = None
     for node in nodes_ordered:
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for tgt in targets:
-                if isinstance(tgt, ast.Subscript) and _is_hsts_const(tgt.slice):
+            if any(isinstance(tgt, ast.Subscript) and _is_hsts_key(tgt.slice) for tgt in targets):
+                if _is_valid_hsts_value(node.value):
+                    hsts_lineno = getattr(node, "lineno", 1)
+        elif isinstance(node, ast.Call):
+            fn_short = _get_call_name(node.func).rsplit(".", 1)[-1].lower()
+            if fn_short in ("setdefault", "set_header", "add", "append", "set") and len(node.args) >= 2:
+                if _is_hsts_key(node.args[0]) and _is_valid_hsts_value(node.args[1]):
+                    hsts_lineno = getattr(node, "lineno", 1)
+        elif isinstance(node, ast.Dict):
+            for k_node, v_node in zip(node.keys, node.values):
+                if _is_hsts_key(k_node) and _is_valid_hsts_value(v_node):
                     hsts_lineno = getattr(node, "lineno", 1)
                     break
-            if hsts_lineno is None and _is_hsts_const(node.value):
-                hsts_lineno = getattr(node, "lineno", 1)
-        elif isinstance(node, ast.Call):
-            if any(_is_hsts_const(a) for a in node.args) or any(_is_hsts_const(kw.value) for kw in node.keywords):
-                hsts_lineno = getattr(node, "lineno", 1)
-        elif isinstance(node, ast.Dict):
-            if any(_is_hsts_const(k) for k in node.keys):
-                hsts_lineno = getattr(node, "lineno", 1)
         if hsts_lineno is not None:
             break
 
@@ -1543,7 +2247,7 @@ def _analyze_python_file(
             domain="iac_encryption_infra",
             prefix="TLS",
             control_tags=["encryption_in_transit", "tls_enforced", "hsts_header"],
-            summary="HTTP Strict-Transport-Security (HSTS) header string referenced in executable code.",
+            summary="HTTP Strict-Transport-Security (HSTS) header configured with positive `max-age` directive.",
             signal="positive",
             file_path=rel_path,
             line_start=hsts_lineno,
@@ -1635,7 +2339,10 @@ def _analyze_js_ts_file(
             stripped_imp = raw_line.strip()
             if not stripped_imp or stripped_imp.startswith(("//", "*", "/*")):
                 continue
-            for m in re.finditer(r"""(?:from\s+|require\(\s*)['"]([^'"]+)['"]""", stripped_imp):
+            for m in re.finditer(
+                r"""(?:from[ \t]+|require\([ \t]*|\bimport\([ \t]*|\bimport[ \t]+)['"]([^'"]+)['"]""",
+                stripped_imp,
+            ):
                 spec = m.group(1).strip()
                 if spec.startswith(".") or spec.startswith("/"):
                     continue
@@ -1675,9 +2382,9 @@ def _analyze_js_ts_file(
     ):
         cp_namespaces.add(m.group(1))
         has_exec_module_import = True
-    # import { exec, execSync as es, spawn } from "child_process"
+    # import { exec, execSync as es, spawn } from "child_process" (bounded {1,500} for A-8 linear time)
     for m in re.finditer(
-        r"""\bimport\s*\{([^}]+)\}\s*from\s+['"](?:node:)?child_process['"]""",
+        r"""\bimport[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}from[ \t]{1,32}['"](?:node:)?child_process['"]""",
         content,
     ):
         has_exec_module_import = True
@@ -1697,7 +2404,7 @@ def _analyze_js_ts_file(
                 cp_spawn_idents.add(bound)
     # const { exec, execSync: es, spawn } = require("child_process")
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s*\{([^}]+)\}\s*=\s*require\(\s*['"](?:node:)?child_process['"]\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}=[ \t]{0,32}require\([ \t]{0,16}['"](?:node:)?child_process['"][ \t]{0,16}\)""",
         content,
     ):
         has_exec_module_import = True
@@ -1721,7 +2428,7 @@ def _analyze_js_ts_file(
     if cp_namespaces:
         cp_ns_alt = "|".join(re.escape(n) for n in sorted(cp_namespaces))
         for m in re.finditer(
-            rf"""\b(?:const|let|var)\s*\{{([^}}]+)\}}\s*=\s*(?:{cp_ns_alt})\b""",
+            rf"""\b(?:const|let|var)[ \t]{{0,32}}\{{([^}}]{{1,500}})\}}[ \t]{{0,32}}=[ \t]{{0,32}}(?:{cp_ns_alt})\b""",
             content,
         ):
             for part in m.group(1).split(","):
@@ -1739,7 +2446,7 @@ def _analyze_js_ts_file(
                 elif orig in ("spawn", "spawnSync", "execFile"):
                     cp_spawn_idents.add(bound)
         for m in re.finditer(
-            rf"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:{cp_ns_alt})\.(exec|execSync|execFileSync|spawn|spawnSync|execFile)\b""",
+            rf"""\b(?:const|let|var)[ \t]{{1,32}}([A-Za-z_$][\w$]*)[ \t]{{0,32}}=[ \t]{{0,32}}(?:{cp_ns_alt})\.(exec|execSync|execFileSync|spawn|spawnSync|execFile)\b""",
             content,
         ):
             bound, orig = m.group(1), m.group(2)
@@ -1752,7 +2459,7 @@ def _analyze_js_ts_file(
 
     # util.promisify(exec) / promisify(cp.exec) aliasing
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[A-Za-z_$][\w$]*\.)?promisify\(\s*([A-Za-z_$][\w$.]*)\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{1,32}([A-Za-z_$][\w$]*)[ \t]{0,32}=[ \t]{0,32}(?:[A-Za-z_$][\w$]*\.)?promisify\([ \t]{0,16}([A-Za-z_$][\w$.]*)[ \t]{0,16}\)""",
         content,
     ):
         bound, target = m.group(1), m.group(2)
@@ -1765,19 +2472,19 @@ def _analyze_js_ts_file(
 
     # vm / node:vm imports
     for m in re.finditer(
-        r"""\bimport\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+['"](?:node:)?vm['"]""",
+        r"""\bimport[ \t]{1,32}(?:\*[ \t]{1,16}as[ \t]{1,16})?([A-Za-z_$][\w$]*)[ \t]{1,32}from[ \t]{1,32}['"](?:node:)?vm['"]""",
         content,
     ):
         vm_namespaces.add(m.group(1))
         has_exec_module_import = True
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*['"](?:node:)?vm['"]\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{1,32}([A-Za-z_$][\w$]*)[ \t]{0,32}=[ \t]{0,32}require\([ \t]{0,16}['"](?:node:)?vm['"][ \t]{0,16}\)""",
         content,
     ):
         vm_namespaces.add(m.group(1))
         has_exec_module_import = True
     for m in re.finditer(
-        r"""\bimport\s*\{([^}]+)\}\s*from\s+['"](?:node:)?vm['"]""",
+        r"""\bimport[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}from[ \t]{1,32}['"](?:node:)?vm['"]""",
         content,
     ):
         has_exec_module_import = True
@@ -1791,7 +2498,7 @@ def _analyze_js_ts_file(
             elif orig == "Script":
                 vm_script_idents.add(bound)
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s*\{([^}]+)\}\s*=\s*require\(\s*['"](?:node:)?vm['"]\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}=[ \t]{0,32}require\([ \t]{0,16}['"](?:node:)?vm['"][ \t]{0,16}\)""",
         content,
     ):
         has_exec_module_import = True
@@ -1807,19 +2514,19 @@ def _analyze_js_ts_file(
 
     # execa imports
     for m in re.finditer(
-        r"""\bimport\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+['"]execa['"]""",
+        r"""\bimport[ \t]{1,32}(?:\*[ \t]{1,16}as[ \t]{1,16})?([A-Za-z_$][\w$]*)[ \t]{1,32}from[ \t]{1,32}['"]execa['"]""",
         content,
     ):
         execa_idents.add(m.group(1))
         has_exec_module_import = True
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*['"]execa['"]\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{1,32}([A-Za-z_$][\w$]*)[ \t]{0,32}=[ \t]{0,32}require\([ \t]{0,16}['"]execa['"][ \t]{0,16}\)""",
         content,
     ):
         execa_idents.add(m.group(1))
         has_exec_module_import = True
     for m in re.finditer(
-        r"""\bimport\s*\{([^}]+)\}\s*from\s+['"]execa['"]""",
+        r"""\bimport[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}from[ \t]{1,32}['"]execa['"]""",
         content,
     ):
         has_exec_module_import = True
@@ -1833,7 +2540,7 @@ def _analyze_js_ts_file(
             else:
                 execa_idents.add(bound)
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s*\{([^}]+)\}\s*=\s*require\(\s*['"]execa['"]\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}=[ \t]{0,32}require\([ \t]{0,16}['"]execa['"][ \t]{0,16}\)""",
         content,
     ):
         has_exec_module_import = True
@@ -1849,19 +2556,19 @@ def _analyze_js_ts_file(
 
     # shelljs imports
     for m in re.finditer(
-        r"""\bimport\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+['"]shelljs['"]""",
+        r"""\bimport[ \t]{1,32}(?:\*[ \t]{1,16}as[ \t]{1,16})?([A-Za-z_$][\w$]*)[ \t]{1,32}from[ \t]{1,32}['"]shelljs['"]""",
         content,
     ):
         shelljs_namespaces.add(m.group(1))
         has_exec_module_import = True
     for m in re.finditer(
-        r"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*['"]shelljs['"]\s*\)""",
+        r"""\b(?:const|let|var)[ \t]{1,32}([A-Za-z_$][\w$]*)[ \t]{0,32}=[ \t]{0,32}require\([ \t]{0,16}['"]shelljs['"][ \t]{0,16}\)""",
         content,
     ):
         shelljs_namespaces.add(m.group(1))
         has_exec_module_import = True
     for m in re.finditer(
-        r"""\bimport\s*\{([^}]+)\}\s*from\s+['"]shelljs['"]""",
+        r"""\bimport[ \t]{0,32}\{([^}]{1,500})\}[ \t]{0,32}from[ \t]{1,32}['"]shelljs['"]""",
         content,
     ):
         has_exec_module_import = True
@@ -1916,13 +2623,93 @@ def _analyze_js_ts_file(
     shelljs_ns_re = re.compile(rf"(?<![.\w])(?:{shelljs_ns_alt})\.exec\s*\(") if shelljs_ns_alt else None
     shelljs_direct_re = re.compile(rf"(?<![.\w])(?:{shelljs_exec_alt})\s*\(") if shelljs_exec_alt else None
 
-    # 1. Count process.env secret lookups
-    for m in re.finditer(r"\bprocess\.env\.([A-Z0-9_]+)\b", content):
+    # 1. Count process.env secret lookups on comment- and string-stripped code (S-3), and detect literal fallbacks
+    code_no_comments_no_strings = _mask_js_comments_and_strings(content, mask_strings=True)
+    code_no_comments = _mask_js_comments_and_strings(content, mask_strings=False)
+
+    for m in re.finditer(r"\bprocess\.env\.([A-Z0-9_]+)\b", code_no_comments_no_strings):
         env_var = m.group(1)
-        if any(tok in env_var for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD")):
+        if _is_secret_env_var_name(env_var):
+            counters["env_secret_reads"] += 1
+    for m in re.finditer(r"""\bprocess\.env\[\s*['"]([A-Z0-9_]+)['"]\s*\]""", code_no_comments):
+        env_var = m.group(1)
+        if _is_secret_env_var_name(env_var):
             counters["env_secret_reads"] += 1
 
-    # 2. Detect LLM SDK instantiations and store: false / store: true options
+    for fb_m in re.finditer(
+        r"""\bprocess\.env(?:\.([A-Z0-9_]+)|\[\s*['"]([A-Z0-9_]+)['"]\s*\])[ \t]{0,16}(?:\|\||\?\?)[ \t]{0,16}(?:"((?:[^"\\\n]|\\[^\n])+)"|'((?:[^'\\\n]|\\[^\n])+)')""",
+        code_no_comments,
+    ):
+        env_var = fb_m.group(1) or fb_m.group(2) or ""
+        lit_val = fb_m.group(3) if fb_m.group(3) is not None else (fb_m.group(4) or "")
+        if env_var and _is_secret_env_var_name(env_var) and not _is_fallback_placeholder(lit_val):
+            ln_no = code_no_comments[: fb_m.start()].count("\n") + 1
+            key = ("env_fallback", ln_no, env_var)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                collector.add(
+                    domain="iac_encryption_infra",
+                    prefix="SEC",
+                    control_tags=["env_secret_literal_fallback"],
+                    summary=f"Secret environment lookup `process.env.{env_var}` includes a non-empty literal fallback.",
+                    signal="warning",
+                    file_path=rel_path,
+                    line_start=ln_no,
+                    line_end=ln_no,
+                    file_sha256=file_sha256,
+                    lines=lines,
+                    metadata={"env_var": env_var, "language": "ts_js"},
+                    explicit_secrets=[lit_val],
+                )
+
+    # 2. Detect commercial LLM SDK imports (A-2 & R4-3: deduplicated per file + top-level package)
+    js_comm_llm_imports: dict[str, list[int]] = {}
+    for js_imp_m in re.finditer(
+        r"""\bimport[ \t]+(?!(?:type\b))([^\n;]{0,180}?)[ \t]+from[ \t]+['"]([^'"]+)['"]""",
+        code_no_comments,
+    ):
+        clause = js_imp_m.group(1).strip()
+        pkg = js_imp_m.group(2).strip()
+        pkg_base = "/".join(pkg.split("/")[:2]) if pkg.startswith("@") else pkg.split("/")[0]
+        if pkg_base in _COMMERCIAL_JS_LLM_PACKAGES:
+            azure_only = False
+            if pkg_base == "openai":
+                brace_m = re.fullmatch(r"\{([^}]+)\}", clause)
+                if brace_m:
+                    names = {
+                        p.strip().split()[0]
+                        for p in brace_m.group(1).split(",")
+                        if p.strip()
+                    }
+                    azure_only = bool(names) and names <= {"AzureOpenAI"}
+            if not azure_only:
+                ln_no = code_no_comments[: js_imp_m.start()].count("\n") + 1
+                js_comm_llm_imports.setdefault(pkg_base, []).append(ln_no)
+    for js_req_m in re.finditer(r"""\brequire\(\s*['"]([^'"]+)['"]\s*\)""", code_no_comments):
+        pkg = js_req_m.group(1).strip()
+        pkg_base = "/".join(pkg.split("/")[:2]) if pkg.startswith("@") else pkg.split("/")[0]
+        if pkg_base in _COMMERCIAL_JS_LLM_PACKAGES:
+            ln_no = code_no_comments[: js_req_m.start()].count("\n") + 1
+            js_comm_llm_imports.setdefault(pkg_base, []).append(ln_no)
+    for pkg_base, imp_lines in js_comm_llm_imports.items():
+        unique_lines = sorted(set(imp_lines))
+        first_ln = unique_lines[0]
+        line_cnt = len(unique_lines)
+        cnt_note = f" ({line_cnt} import lines)" if line_cnt > 1 else ""
+        collector.add(
+            domain="llm_ai_sdk",
+            prefix="LLM",
+            control_tags=["llm_sdk_detected", "llm_direct_commercial_client"],
+            summary=f"Commercial LLM SDK package `{pkg_base}` imported in TypeScript/JS code{cnt_note}.",
+            signal="info",
+            file_path=rel_path,
+            line_start=first_ln,
+            line_end=first_ln,
+            file_sha256=file_sha256,
+            lines=lines,
+            metadata={"provider": pkg_base, "language": "ts_js", "import_based": True, "import_line_count": line_cnt},
+        )
+
     sdk_patterns: tuple[tuple[str, re.Pattern[str], list[str], str], ...] = (
         (
             "openai",
@@ -1956,13 +2743,15 @@ def _analyze_js_ts_file(
         ),
     )
 
+    code_lines_no_str = code_no_comments_no_strings.splitlines()
     for idx, raw_line in enumerate(lines, start=1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith(("//", "*", "/*")):
             continue
+        code_line = code_lines_no_str[idx - 1] if idx - 1 < len(code_lines_no_str) else ""
 
         for provider, pat, base_tags, summary in sdk_patterns:
-            if pat.search(stripped):
+            if pat.search(code_line):
                 window = "\n".join(lines[max(0, idx - 1) : min(len(lines), idx + 8)])
                 tags = list(base_tags)
                 full_summary = summary
@@ -2114,25 +2903,161 @@ def _analyze_js_ts_file(
                 metadata={"language": "ts_js"},
             )
 
-    # 3. Detect MCP tool registrations and structured schema/annotation objects in TS/JS
-    has_mcp_import = bool(re.search(r"@modelcontextprotocol/", content))
-    reg_lines = [
-        idx
-        for idx, ln in enumerate(lines, start=1)
-        if not ln.strip().startswith(("//", "*", "/*"))
-        and re.search(r"\b(?:registerTool|server\.tool|mcp\.tool)\s*\(", ln)
-    ]
+    # 3. Detect MCP tool registrations, tools: [...] arrays, and structured schema/annotation objects in TS/JS (A-1)
+    has_runtime_mcp_import = bool(
+        re.search(r"""\b(?:import[ \t]+(?!type\b)[^\n;]*from[ \t]+|require\(\s*)['"]@modelcontextprotocol/""", code_no_comments)
+    )
+    has_mcp_import = has_runtime_mcp_import
+
+    # 3a. Parse `tools: [ ... ]` arrays (e.g. ListToolsRequestSchema handlers) element by element (A-1)
+    tools_array_found = False
+    for arr_m in re.finditer(r"\btools[ \t]{0,16}:[ \t]{0,16}\[", code_no_comments):
+        # Skip TypeScript interface/type property annotations like `tools: Tool[]` (empty `[]` has no elements)
+        arr_start = arr_m.end() - 1
+        # Scan balanced `[ ... ]` skipping strings
+        depth_sq = 0
+        depth_cur = 0
+        depth_par = 0
+        in_s: str | None = None
+        arr_end = -1
+        elems: list[tuple[int, int]] = []
+        elem_start = arr_start + 1
+        k = arr_start
+        n_c = len(code_no_comments)
+        while k < n_c:
+            ch = code_no_comments[k]
+            if in_s:
+                if ch == "\\" and k + 1 < n_c:
+                    k += 2
+                    continue
+                if ch == in_s:
+                    in_s = None
+                k += 1
+                continue
+            if ch in ('"', "'", "`"):
+                in_s = ch
+            elif ch == "[":
+                depth_sq += 1
+            elif ch == "]":
+                depth_sq -= 1
+                if depth_sq == 0:
+                    elems.append((elem_start, k))
+                    arr_end = k
+                    break
+            elif ch == "{":
+                depth_cur += 1
+            elif ch == "}":
+                depth_cur = max(0, depth_cur - 1)
+            elif ch == "(":
+                depth_par += 1
+            elif ch == ")":
+                depth_par = max(0, depth_par - 1)
+            elif ch == "," and depth_sq == 1 and depth_cur == 0 and depth_par == 0:
+                elems.append((elem_start, k))
+                elem_start = k + 1
+            k += 1
+
+        if arr_end == -1:
+            continue
+        non_empty_elems = [(s, e, code_no_comments[s:e].strip()) for s, e in elems if code_no_comments[s:e].strip()]
+        if not non_empty_elems:
+            continue
+        if not (has_mcp_import or re.search(r"\b(?:ListToolsRequestSchema|inputSchema|readOnlyHint|destructiveHint)\b", code_no_comments)):
+            continue
+        tools_array_found = True
+        for s_off, e_off, el_text in non_empty_elems:
+            el_line = code_no_comments[:s_off].count("\n") + 1
+            el_end_line = code_no_comments[:e_off].count("\n") + 1
+            if not (el_text.startswith("{") and el_text.endswith("}")):
+                # Spread (`...otherTools`) or identifier reference: cannot statically count tools (D18)
+                key = ("ts_mcp_unresolved", el_line)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    collector.add(
+                        domain="mcp_agent_tools",
+                        prefix="MCP",
+                        control_tags=["mcp_tool_count_unresolved"],
+                        summary=f"MCP `tools: [...]` array element at line {el_line} is non-literal (spread/variable); tool count unresolved.",
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=el_line,
+                        line_end=el_end_line,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"language": "ts_js", "unresolved": True},
+                    )
+                continue
+
+            has_schema = _has_non_empty_js_input_schema(el_text)
+            ro_m = re.search(r"\breadOnlyHint[ \t]{0,16}:[ \t]{0,16}(true|false)\b", el_text)
+            destr_m = re.search(r"\bdestructiveHint[ \t]{0,16}:[ \t]{0,16}(true|false)\b", el_text)
+            ro = (ro_m.group(1) == "true") if ro_m else None
+            destr = (destr_m.group(1) == "true") if destr_m else None
+            nm_m = re.search(r"""\bname[ \t]{0,16}:[ \t]{0,16}['"]([^'"]+)['"]""", el_text)
+            tool_name = nm_m.group(1) if nm_m else f"tool_line_{el_line}"
+
+            tags = ["mcp_tool_defined"]
+            if has_schema:
+                tags.append("mcp_input_schema")
+            if ro is not None or destr is not None:
+                tags.append("mcp_tool_annotations")
+            if ro is True:
+                tags.append("mcp_readonly_boundary")
+            if destr is False:
+                tags.append("mcp_non_destructive_declared")
+            elif destr is True:
+                tags.append("mcp_destructive_tool_declared")
+
+            key = ("ts_mcp_arr", el_line, tool_name)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                collector.add(
+                    domain="mcp_agent_tools",
+                    prefix="MCP",
+                    control_tags=tags,
+                    summary=(
+                        f"TypeScript/JS MCP tool `{tool_name}` in `tools` array "
+                        f"(inputSchema={has_schema}, readOnlyHint={ro}, destructiveHint={destr})."
+                    ),
+                    signal="positive" if destr is not True else "warning",
+                    file_path=rel_path,
+                    line_start=el_line,
+                    line_end=min(el_end_line, el_line + 12),
+                    file_sha256=file_sha256,
+                    lines=lines,
+                    metadata={
+                        "tool_name": tool_name,
+                        "readOnlyHint": ro,
+                        "destructiveHint": destr,
+                        "has_input_schema": has_schema,
+                        "language": "ts_js",
+                    },
+                )
+
+    # 3b. Registration calls: `.registerTool(`, `.tool(`, `.addTool(` on comment/string-stripped code (A-1)
+    reg_call_re = re.compile(r"(?:([A-Za-z_$][\w$.]*)\.(registerTool|tool|addTool)|\b(registerTool))[ \t]{0,16}\(")
+    reg_lines: list[int] = []
+    for idx, cln in enumerate(code_lines_no_str, start=1):
+        m_reg = reg_call_re.search(cln)
+        if not m_reg:
+            continue
+        recv = (m_reg.group(1) or "").lower()
+        method = m_reg.group(2) or m_reg.group(3) or ""
+        if method == "registerTool" or has_mcp_import or any(tok in recv for tok in ("mcp", "server")):
+            reg_lines.append(idx)
+
+    # Check whether file is purely TS type/interface declarations (no runtime statements)
     schema_or_ann_lines = [
         idx
-        for idx, ln in enumerate(lines, start=1)
-        if not ln.strip().startswith(("//", "*", "/*"))
-        and re.search(r"\b(?:inputSchema|readOnlyHint|destructiveHint)\s*:", ln)
+        for idx, cln in enumerate(code_lines_no_str, start=1)
+        if re.search(r"\b(?:inputSchema|readOnlyHint|destructiveHint)[ \t]{0,16}:", cln)
+        and not re.match(r"^\s*(?:export\s+)?(?:interface|type)\b", cln)
     ]
 
     def _slice_balanced_call(start_line_idx: int) -> tuple[str, int]:
         """Extract the balanced `(...)` call expression starting at 1-indexed `start_line_idx`."""
         first_line = lines[start_line_idx - 1]
-        m = re.search(r"\b(?:registerTool|server\.tool|mcp\.tool)\s*\(", first_line)
+        m = reg_call_re.search(first_line)
         if not m:
             return first_line, start_line_idx
         buf: list[str] = []
@@ -2172,28 +3097,26 @@ def _analyze_js_ts_file(
 
     if reg_lines:
         for reg_idx in reg_lines:
-            # Slice the exact balanced registerTool(...) call so adjacent tools NEVER bleed annotations
             call_text, call_end_idx = _slice_balanced_call(reg_idx)
-            # When a single-tool file defines `const config = { ... }` above `registerTool(name, config, fn)`, include that file header
             window = (
                 "\n".join(lines[max(0, reg_idx - 25) : reg_idx - 1]) + "\n" + call_text
                 if len(reg_lines) == 1
                 else call_text
             )
+            window_no_comments = _mask_js_comments_and_strings(window, mask_strings=False)
 
-            has_schema = _has_non_empty_js_input_schema(window)
-            ro_m = re.search(r"\breadOnlyHint\s*:\s*(true|false)\b", window)
-            destr_m = re.search(r"\bdestructiveHint\s*:\s*(true|false)\b", window)
+            has_schema = _has_non_empty_js_input_schema(window_no_comments)
+            ro_m = re.search(r"\breadOnlyHint[ \t]{0,16}:[ \t]{0,16}(true|false)\b", window_no_comments)
+            destr_m = re.search(r"\bdestructiveHint[ \t]{0,16}:[ \t]{0,16}(true|false)\b", window_no_comments)
             ro = (ro_m.group(1) == "true") if ro_m else None
             destr = (destr_m.group(1) == "true") if destr_m else None
 
-            name_m = re.search(r"(?:registerTool|\.tool)\s*\(\s*['\"]([^'\"]+)['\"]", call_text)
+            name_m = re.search(r"(?:registerTool|\.tool|\.addTool)\s*\(\s*['\"]([^'\"]+)['\"]", call_text)
             if not name_m:
                 name_m = re.search(r"\bconst\s+name\s*=\s*['\"]([^'\"]+)['\"]", window)
             tool_name = name_m.group(1) if name_m else Path(rel_path).stem
 
-            # Skip wrapper re-binding lines like `server.registerTool = ((...) => registerTool(...))`
-            if "registerTool.bind(" in lines[reg_idx - 1] or not (has_mcp_import or has_schema or ro is not None or destr is not None):
+            if "registerTool.bind(" in lines[reg_idx - 1]:
                 continue
 
             tags = ["mcp_tool_defined"]
@@ -2233,13 +3156,14 @@ def _analyze_js_ts_file(
                         "language": "ts_js",
                     },
                 )
-    elif has_mcp_import and schema_or_ann_lines:
-        # Standalone MCP tool config module (exports tool definition object without registerTool in same file)
+    elif has_mcp_import and not tools_array_found and schema_or_ann_lines:
+        # Standalone runtime MCP tool config module (never fires for `import type` / interface-only files)
         first_idx = schema_or_ann_lines[0]
         window = "\n".join(lines[max(0, first_idx - 5) : min(len(lines), first_idx + 20)])
-        has_schema = _has_non_empty_js_input_schema(window)
-        ro_m = re.search(r"\breadOnlyHint\s*:\s*(true|false)\b", window)
-        destr_m = re.search(r"\bdestructiveHint\s*:\s*(true|false)\b", window)
+        window_nc = _mask_js_comments_and_strings(window, mask_strings=False)
+        has_schema = _has_non_empty_js_input_schema(window_nc)
+        ro_m = re.search(r"\breadOnlyHint[ \t]{0,16}:[ \t]{0,16}(true|false)\b", window_nc)
+        destr_m = re.search(r"\bdestructiveHint[ \t]{0,16}:[ \t]{0,16}(true|false)\b", window_nc)
         ro = (ro_m.group(1) == "true") if ro_m else None
         destr = (destr_m.group(1) == "true") if destr_m else None
         tags = ["mcp_tool_defined"]
@@ -2292,44 +3216,138 @@ def _analyze_js_ts_file(
     return counters
 
 
+_DOCKER_SHA256_RE = re.compile(r"@sha256:[0-9a-fA-F]{64}$")
+_DOCKER_ARG_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:-|-)([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+_DOCKER_HEREDOC_TOKEN_RE = re.compile(r"<<(-)?['\"]?([A-Za-z_][A-Za-z0-9_-]*)['\"]?")
+
+
+def _expand_dockerfile_args(text: str, arg_map: dict[str, str]) -> str:
+    """Resolve $VAR / ${VAR} / ${VAR:-default} in a Dockerfile image string using known ARG defaults."""
+    def _rep(m: re.Match[str]) -> str:
+        name = m.group(1) or m.group(4) or ""
+        op = m.group(2)
+        default_val = m.group(3)
+        if name in arg_map:
+            val = arg_map[name]
+            if op == ":-" and not val and default_val is not None:
+                return default_val
+            return val
+        if op in (":-", "-") and default_val is not None:
+            return default_val
+        return m.group(0)
+
+    return _DOCKER_ARG_VAR_RE.sub(_rep, text)
+
+
+def _iter_dockerfile_instructions(lines: list[str]) -> list[tuple[int, str, str]]:
+    """Linear-time Dockerfile logical instruction parser handling tabs, backslash continuations, and heredocs (A-4 / A-8)."""
+    instructions: list[tuple[int, str, str]] = []
+    n = len(lines)
+    i = 0
+    while i < n:
+        raw = lines[i]
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        start_line = i + 1
+        parts = [stripped]
+        # Join backslash line continuations
+        while parts[-1].endswith("\\") and i + 1 < n:
+            parts[-1] = parts[-1][:-1].rstrip()
+            i += 1
+            nxt = lines[i].strip()
+            if nxt.startswith("#"):
+                continue
+            parts.append(nxt)
+        combined = " ".join(p for p in parts if p)
+        i += 1
+
+        # Skip heredoc bodies declared on this instruction (e.g. COPY <<EOF ..., RUN <<EOF ...)
+        heredoc_delims = [hm.group(2) for hm in _DOCKER_HEREDOC_TOKEN_RE.finditer(combined)]
+        for delim in heredoc_delims:
+            while i < n:
+                if lines[i].strip() == delim:
+                    i += 1
+                    break
+                i += 1
+
+        dm = re.match(r"^([A-Za-z]+)[ \t]+(.*)$", combined)
+        if dm:
+            instructions.append((start_line, dm.group(1).upper(), dm.group(2).strip()))
+    return instructions
+
+
 def _analyze_dockerfile(
     rel_path: str,
     lines: list[str],
     file_sha256: str,
     collector: _FactCollector | _RiskOnlyCollector,
 ) -> None:
-    """Analyze Dockerfile for base image tags/digests, final-stage non-root USER, and healthchecks."""
-    from_entries: list[tuple[int, str, bool]] = []  # (line_no, image, is_internal_stage_ref)
+    """Analyze Dockerfile / Containerfile for image pinning (FROM & external --from=), ARG resolution, and final-stage USER (A-4)."""
+    image_refs: list[tuple[int, str, bool]] = []  # (line_no, resolved_image, is_internal_stage_ref)
     defined_stages: set[str] = set()
+    stage_count = 0
     final_stage_users: list[tuple[int, str]] = []
+    global_args: dict[str, str] = {}
+    stage_args: dict[str, str] = {}
+    seen_from = False
 
-    for idx, raw_line in enumerate(lines, start=1):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        upper = stripped.upper()
-        if upper.startswith("FROM "):
-            # Each FROM starts a new stage; reset final_stage_users so only the final stage's USER applies
+    for idx, directive, rest in _iter_dockerfile_instructions(lines):
+        if directive == "ARG":
+            for arg_tok in rest.split():
+                if "=" in arg_tok:
+                    ak, av = arg_tok.split("=", 1)
+                    av_clean = av.strip().strip("\"'")
+                    if seen_from:
+                        stage_args[ak.strip()] = av_clean
+                    else:
+                        global_args[ak.strip()] = av_clean
+        elif directive == "FROM":
+            seen_from = True
+            stage_args = dict(global_args)
             final_stage_users = []
-            tokens = stripped.split()[1:]
-            # Skip leading flags such as --platform=...
+            tokens = rest.split()
             while tokens and tokens[0].startswith("--"):
                 tokens.pop(0)
             if not tokens:
                 continue
-            image = tokens[0]
-            is_stage_ref = image.lower() in defined_stages
-            from_entries.append((idx, image, is_stage_ref))
-            # Record optional `AS <stage_name>` alias for subsequent multi-stage FROM references
+            raw_image = tokens[0]
+            resolved_image = _expand_dockerfile_args(raw_image, global_args)
+            is_stage_ref = resolved_image.lower() in defined_stages or (
+                re.fullmatch(r"\d+", resolved_image) is not None and int(resolved_image) < stage_count
+            )
+            image_refs.append((idx, resolved_image, is_stage_ref))
             for t_idx in range(1, len(tokens) - 1):
                 if tokens[t_idx].upper() == "AS":
                     defined_stages.add(tokens[t_idx + 1].lower())
                     break
-        elif upper.startswith("USER "):
-            parts = stripped.split()
-            if len(parts) >= 2:
-                final_stage_users.append((idx, parts[1]))
-        elif upper.startswith("HEALTHCHECK "):
+            stage_count += 1
+        elif directive == "COPY":
+            for m_from in re.finditer(r"(?:^|[ \t])--from=([^\s]+)", rest):
+                raw_ref = m_from.group(1).strip("\"'")
+                res_ref = _expand_dockerfile_args(raw_ref, stage_args)
+                is_stage_ref = res_ref.lower() in defined_stages or (
+                    re.fullmatch(r"\d+", res_ref) is not None and int(res_ref) < stage_count
+                )
+                if not is_stage_ref:
+                    image_refs.append((idx, res_ref, False))
+        elif directive == "RUN":
+            for m_mount in re.finditer(r"(?:^|[ \t])--mount=([^\s]+)", rest):
+                for part in m_mount.group(1).split(","):
+                    if part.startswith("from="):
+                        raw_ref = part[5:].strip("\"'")
+                        res_ref = _expand_dockerfile_args(raw_ref, stage_args)
+                        is_stage_ref = res_ref.lower() in defined_stages or (
+                            re.fullmatch(r"\d+", res_ref) is not None and int(res_ref) < stage_count
+                        )
+                        if not is_stage_ref:
+                            image_refs.append((idx, res_ref, False))
+        elif directive == "USER":
+            parts = rest.split()
+            if parts:
+                final_stage_users.append((idx, parts[0]))
+        elif directive == "HEALTHCHECK":
             collector.add(
                 domain="iac_encryption_infra",
                 prefix="INF",
@@ -2343,30 +3361,61 @@ def _analyze_dockerfile(
                 lines=lines,
             )
 
-    for idx, image, is_stage_ref in from_entries:
+    for idx, image, is_stage_ref in image_refs:
         if is_stage_ref:
-            # Internal multi-stage build alias referencing an earlier `AS <stage>` (not an external image)
             continue
+        if "$" in image:
+            collector.add(
+                domain="iac_encryption_infra",
+                prefix="INF",
+                control_tags=["container_image_unresolved"],
+                summary=f"Container image reference `{image}` contains an unresolved build argument variable.",
+                signal="warning",
+                file_path=rel_path,
+                line_start=idx,
+                line_end=idx,
+                file_sha256=file_sha256,
+                lines=lines,
+                metadata={"image": image, "unresolved": True},
+            )
+            continue
+
         is_scratch = image.lower() == "scratch"
-        has_digest = "@sha256:" in image
-        # Strip optional @digest, then inspect ONLY the final path segment after '/' so registry ports
-        # like `localhost:5000/app` are never misread as version tags.
+        has_valid_digest = bool(_DOCKER_SHA256_RE.search(image))
+        if "@sha256:" in image and not has_valid_digest:
+            collector.add(
+                domain="iac_encryption_infra",
+                prefix="INF",
+                control_tags=["container_image_unpinned"],
+                summary=f"Container base image `{image}` has a malformed `@sha256:` digest (expected 64 hex chars).",
+                signal="warning",
+                file_path=rel_path,
+                line_start=idx,
+                line_end=idx,
+                file_sha256=file_sha256,
+                lines=lines,
+                metadata={"image": image},
+            )
+            continue
+
         image_no_digest = image.split("@", 1)[0]
         last_segment = image_no_digest.rsplit("/", 1)[-1]
         tag_part = last_segment.split(":", 1)[1] if ":" in last_segment else ""
+        tag_low = tag_part.lower()
         has_explicit_version_tag = (
             bool(tag_part)
-            and tag_part.lower() != "latest"
+            and tag_low != "latest"
+            and not tag_low.startswith("latest-")
             and any(ch.isdigit() for ch in tag_part)
         )
-        if is_scratch or has_digest:
+        if is_scratch or has_valid_digest:
             collector.add(
                 domain="iac_encryption_infra",
                 prefix="INF",
                 control_tags=["container_image_pinned", "container_image_digest_pinned"],
                 summary=(
                     f"Container base image `{image}` is pinned by SHA-256 digest."
-                    if has_digest
+                    if has_valid_digest
                     else "Container base image uses minimal `scratch`."
                 ),
                 signal="positive",
@@ -2375,7 +3424,7 @@ def _analyze_dockerfile(
                 line_end=idx,
                 file_sha256=file_sha256,
                 lines=lines,
-                metadata={"image": image, "pinned_digest": has_digest, "pin_kind": "digest" if has_digest else "scratch"},
+                metadata={"image": image, "pinned_digest": has_valid_digest, "pin_kind": "digest" if has_valid_digest else "scratch"},
             )
         elif has_explicit_version_tag:
             collector.add(
@@ -2425,7 +3474,8 @@ def _analyze_dockerfile(
             )
         else:
             user_name_part = final_user.split(":", 1)[0].strip().lower()
-            if user_name_part in ("root", "0"):
+            is_uid_zero = bool(re.fullmatch(r"[+-]?\d+", user_name_part)) and int(user_name_part) == 0
+            if user_name_part == "root" or is_uid_zero:
                 collector.add(
                     domain="iac_encryption_infra",
                     prefix="INF",
@@ -2453,7 +3503,8 @@ def _analyze_dockerfile(
                     lines=lines,
                     metadata={"user": final_user},
                 )
-    elif from_entries:
+    elif seen_from:
+        last_from_line = next((ln for ln, _, _ in reversed(image_refs)), 1)
         collector.add(
             domain="iac_encryption_infra",
             prefix="INF",
@@ -2461,7 +3512,7 @@ def _analyze_dockerfile(
             summary="Dockerfile final stage does not specify a non-root `USER` directive (defaults to root).",
             signal="risk",
             file_path=rel_path,
-            line_start=from_entries[-1][0],
+            line_start=last_from_line,
             line_end=len(lines),
             file_sha256=file_sha256,
             lines=lines,
@@ -2469,72 +3520,282 @@ def _analyze_dockerfile(
         )
 
 
-def _strip_hcl_comments(text: str) -> str:
-    """Strip HCL #, //, and /* ... */ comments outside quoted strings while preserving line breaks."""
+_HCL_HEREDOC_RE = re.compile(r"<<(-)?([A-Za-z_][A-Za-z0-9_-]*)[ \t]*\r?\n")
+
+
+def _strip_hcl_comments(text: str) -> tuple[str, bool]:
+    """Strip HCL #, //, and /* ... */ comments outside quoted strings, ${...} interpolations, and heredocs.
+
+    Returns (clean_text, had_unclosed_block_comment). Preserves line numbers.
+    """
     out: list[str] = []
     i = 0
     n = len(text)
-    in_string = False
+    unclosed_comment = False
+
     while i < n:
         ch = text[i]
-        if in_string:
-            out.append(ch)
-            if ch == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
+
+        # Heredoc <<EOF or <<-EOF: copy verbatim until closing delimiter line
+        if ch == "<" and i + 1 < n and text[i + 1] == "<":
+            hm = _HCL_HEREDOC_RE.match(text, i)
+            if hm:
+                indented = bool(hm.group(1))
+                delim = hm.group(2)
+                out.append(hm.group(0))
+                i = hm.end()
+                while i < n:
+                    nl = text.find("\n", i)
+                    if nl == -1:
+                        line = text[i:]
+                        i = n
+                    else:
+                        line = text[i : nl + 1]
+                        i = nl + 1
+                    out.append(line)
+                    check = line.strip() if indented else line.rstrip("\r\n")
+                    if check == delim:
+                        break
                 continue
-            if ch == '"':
-                in_string = False
+
+        # Double-quoted HCL string (single-line, with ${...} interpolation support)
+        if ch == '"':
+            out.append(ch)
             i += 1
+            interp_depth = 0
+            nested_str = False
+            while i < n:
+                c = text[i]
+                if c == "\n":
+                    out.append(c)
+                    i += 1
+                    break
+                if nested_str:
+                    out.append(c)
+                    if c == "\\" and i + 1 < n and text[i + 1] != "\n":
+                        out.append(text[i + 1])
+                        i += 2
+                        continue
+                    if c == '"':
+                        nested_str = False
+                    i += 1
+                    continue
+                if interp_depth > 0:
+                    out.append(c)
+                    if c == '"':
+                        nested_str = True
+                    elif c == "{":
+                        interp_depth += 1
+                    elif c == "}":
+                        interp_depth -= 1
+                    i += 1
+                    continue
+                if c == "\\" and i + 1 < n and text[i + 1] != "\n":
+                    out.append(c)
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                if c == "$" and i + 1 < n and text[i + 1] == "{":
+                    out.append("${")
+                    interp_depth = 1
+                    i += 2
+                    continue
+                out.append(c)
+                i += 1
+                if c == '"':
+                    break
             continue
 
-        if ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
-        elif ch == "#":
-            while i < n and text[i] != "\n":
-                i += 1
-        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
-            while i < n and text[i] != "\n":
-                i += 1
-        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+        # Line comment #
+        if ch == "#":
+            nl = text.find("\n", i)
+            i = n if nl == -1 else nl
+            continue
+
+        # Line comment //
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i)
+            i = n if nl == -1 else nl
+            continue
+
+        # Block comment /* ... */
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
             i += 2
+            closed = False
             while i < n:
                 if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
                     i += 2
+                    closed = True
                     break
                 if text[i] == "\n":
                     out.append("\n")
                 i += 1
-        else:
-            out.append(ch)
+            if not closed:
+                unclosed_comment = True
+            continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out), unclosed_comment
+
+
+def _scan_hcl_block_end(text: str, open_brace_idx: int) -> int:
+    """Return index right after the matching `}` for `{` at open_brace_idx, ignoring strings and heredocs."""
+    n = len(text)
+    i = open_brace_idx + 1
+    depth = 1
+    while i < n and depth > 0:
+        ch = text[i]
+        if ch == "<" and i + 1 < n and text[i + 1] == "<":
+            hm = _HCL_HEREDOC_RE.match(text, i)
+            if hm:
+                indented = bool(hm.group(1))
+                delim = hm.group(2)
+                i = hm.end()
+                while i < n:
+                    nl = text.find("\n", i)
+                    if nl == -1:
+                        line = text[i:]
+                        i = n
+                    else:
+                        line = text[i : nl + 1]
+                        i = nl + 1
+                    if (line.strip() if indented else line.rstrip("\r\n")) == delim:
+                        break
+                continue
+        if ch == '"':
             i += 1
-    return "".join(out)
+            interp_depth = 0
+            nested_str = False
+            while i < n:
+                c = text[i]
+                if c == "\n":
+                    i += 1
+                    break
+                if nested_str:
+                    if c == "\\" and i + 1 < n and text[i + 1] != "\n":
+                        i += 2
+                        continue
+                    if c == '"':
+                        nested_str = False
+                    i += 1
+                    continue
+                if interp_depth > 0:
+                    if c == '"':
+                        nested_str = True
+                    elif c == "{":
+                        interp_depth += 1
+                    elif c == "}":
+                        interp_depth -= 1
+                    i += 1
+                    continue
+                if c == "\\" and i + 1 < n and text[i + 1] != "\n":
+                    i += 2
+                    continue
+                if c == "$" and i + 1 < n and text[i + 1] == "{":
+                    interp_depth = 1
+                    i += 2
+                    continue
+                i += 1
+                if c == '"':
+                    break
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        i += 1
+    return i
 
 
 def _extract_nested_hcl_blocks(body: str, block_keyword: str) -> list[str]:
-    """Extract nested HCL sub-blocks such as `ingress { ... }` from a comment-stripped resource body."""
+    """Extract nested HCL sub-blocks such as `ingress { ... }` from a comment-stripped body (string/heredoc-aware)."""
     results: list[str] = []
-    pat = re.compile(rf"\b{re.escape(block_keyword)}\s*\{{")
+    pat = re.compile(rf"\b{re.escape(block_keyword)}[ \t]{{0,32}}\{{")
     pos = 0
     while True:
         m = pat.search(body, pos)
         if not m:
             break
-        start = m.end()
-        depth = 1
-        i = start
-        n = len(body)
-        while i < n and depth > 0:
-            if body[i] == "{":
-                depth += 1
-            elif body[i] == "}":
-                depth -= 1
-            i += 1
-        results.append(body[start : i - 1])
-        pos = i
+        brace_idx = m.end() - 1
+        end_idx = _scan_hcl_block_end(body, brace_idx)
+        results.append(body[brace_idx + 1 : max(brace_idx + 1, end_idx - 1)])
+        pos = end_idx
     return results
+
+
+def _extract_top_level_hcl_attrs(block_body: str) -> dict[str, str]:
+    """Extract depth-0 attribute assignments (`key = value`) inside an HCL block body (ignoring nested blocks/tags/heredocs)."""
+    open_idx = block_body.find("{")
+    if open_idx == -1:
+        return {}
+    close_idx = block_body.rfind("}")
+    inner = block_body[open_idx + 1 : close_idx if close_idx > open_idx else len(block_body)]
+
+    attrs: dict[str, str] = {}
+    i = 0
+    n = len(inner)
+    depth = 0
+    bracket_depth = 0
+    in_heredoc = False
+    heredoc_delim = ""
+    heredoc_indented = False
+
+    while i < n:
+        nl = inner.find("\n", i)
+        if nl == -1:
+            raw_line = inner[i:]
+            i = n
+        else:
+            raw_line = inner[i:nl]
+            i = nl + 1
+
+        if in_heredoc:
+            check = raw_line.strip() if heredoc_indented else raw_line.rstrip("\r")
+            if check == heredoc_delim:
+                in_heredoc = False
+            continue
+
+        stripped = raw_line.strip()
+        if depth == 0 and bracket_depth == 0 and stripped:
+            am = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*)[ \t]{0,32}=(?!=)[ \t]{0,32}(.+)$", stripped)
+            if am:
+                attrs[am.group(1)] = am.group(2).strip()
+
+        # Advance brace/bracket/heredoc depth across this line (ignoring strings)
+        j = 0
+        ln_len = len(raw_line)
+        while j < ln_len:
+            ch = raw_line[j]
+            if ch == "<" and j + 1 < ln_len and raw_line[j + 1] == "<":
+                hm = re.match(r"<<(-)?([A-Za-z_][A-Za-z0-9_-]*)[ \t]*\r?$", raw_line[j:])
+                if hm:
+                    in_heredoc = True
+                    heredoc_indented = bool(hm.group(1))
+                    heredoc_delim = hm.group(2)
+                    break
+            if ch == '"':
+                j += 1
+                while j < ln_len:
+                    if raw_line[j] == "\\" and j + 1 < ln_len:
+                        j += 2
+                        continue
+                    if raw_line[j] == '"':
+                        j += 1
+                        break
+                    j += 1
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth = max(0, depth - 1)
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]":
+                bracket_depth = max(0, bracket_depth - 1)
+            j += 1
+    return attrs
 
 
 _ADMIN_DB_PORTS = (
@@ -2554,6 +3815,11 @@ _ADMIN_DB_PORTS = (
     11211,
     27018,
 )
+
+_ALLOWED_ELB_TLS_POLICIES_RE = re.compile(
+    r"^ELBSecurityPolicy-(?:TLS13-1-[23]-|TLS-1-2-|FS-1-2-)[A-Za-z0-9-]+$"
+)
+_ALLOWED_MIN_PROTOCOL_RE = re.compile(r"^TLSv1\.[23](?:_[A-Za-z0-9._-]+)?$")
 
 
 def _extract_hcl_list_value(text: str, start_idx: int) -> tuple[str, bool]:
@@ -2583,51 +3849,74 @@ def _extract_hcl_list_value(text: str, start_idx: int) -> tuple[str, bool]:
     return text[start_idx:], False
 
 
+def _parse_cidrs_and_check_open(rule_body: str) -> tuple[str, list[str]]:
+    """Parse literal CIDR attributes (`cidr_blocks`, `ipv6_cidr_blocks`, `cidr_ipv4`, `cidr_ipv6`).
+
+    Returns (status, open_cidrs) where status is 'ok', 'open', or 'unresolved'.
+    Uses stdlib `ipaddress`: any prefixlen < 8 (e.g. 0.0.0.0/0, 0.0.0.0/1, 128.0.0.0/1, ::/0, 0::/0) is treated as open.
+    """
+    cidr_strings: list[str] = []
+    for attr in ("cidr_blocks", "ipv6_cidr_blocks"):
+        for m in re.finditer(rf"\b{attr}[ \t]{{0,32}}=[ \t]{{0,32}}", rule_body):
+            rest_idx = m.end()
+            if rest_idx >= len(rule_body) or rule_body[rest_idx] != "[":
+                return "unresolved", []
+            raw_list, closed = _extract_hcl_list_value(rule_body, rest_idx)
+            if not closed or not re.fullmatch(
+                r'\[\s*(?:"[^"$]*"\s*(?:,\s*"[^"$]*"\s*)*,?\s*)?\]',
+                raw_list,
+                re.DOTALL,
+            ):
+                return "unresolved", []
+            cidr_strings.extend(re.findall(r'"([^"]+)"', raw_list))
+
+    for attr in ("cidr_ipv4", "cidr_ipv6"):
+        for m in re.finditer(rf"\b{attr}[ \t]{{0,32}}=[ \t]{{0,32}}([^\n]+)", rule_body):
+            val = m.group(1).strip()
+            sm = re.fullmatch(r'"([^"$]+)"', val)
+            if not sm:
+                return "unresolved", []
+            cidr_strings.append(sm.group(1))
+
+    open_cidrs: list[str] = []
+    for raw_c in cidr_strings:
+        try:
+            net = ipaddress.ip_network(raw_c.strip(), strict=False)
+        except ValueError:
+            return "unresolved", []
+        if net.prefixlen < 8:
+            open_cidrs.append(str(net))
+
+    return ("open", open_cidrs) if open_cidrs else ("ok", [])
+
+
 def _inspect_ingress_rule(rule_body: str) -> tuple[str, str]:
     """Classify a comment-stripped ingress block as 'risk', 'unresolved', 'non_web_open', or 'ok'."""
-    # 1. Check whether cidr_blocks / ipv6_cidr_blocks / from_port / to_port / protocol are literal values.
-    for attr in ("cidr_blocks", "ipv6_cidr_blocks"):
-        for m in re.finditer(rf"\b{attr}\s*=\s*", rule_body):
-            rest_idx = m.end()
-            while rest_idx < len(rule_body) and rule_body[rest_idx] in " \t":
-                rest_idx += 1
-            if rest_idx >= len(rule_body):
-                return "unresolved", f"non-literal {attr}"
-            if rule_body[rest_idx] == "[":
-                raw_list, closed = _extract_hcl_list_value(rule_body, rest_idx)
-                if not closed or not re.fullmatch(
-                    r'\[\s*(?:"[^"$]*"\s*(?:,\s*"[^"$]*"\s*)*,?\s*)?\]',
-                    raw_list,
-                    re.DOTALL,
-                ):
-                    return "unresolved", f"non-literal {attr}"
-            else:
-                return "unresolved", f"non-literal {attr}"
+    cidr_status, open_cidrs = _parse_cidrs_and_check_open(rule_body)
+    if cidr_status == "unresolved":
+        return "unresolved", "non-literal or invalid CIDR"
 
     for attr in ("from_port", "to_port"):
-        for m in re.finditer(rf"\b{attr}\s*=\s*([^\n]+)", rule_body):
+        for m in re.finditer(rf"\b{attr}[ \t]{{0,32}}=[ \t]{{0,32}}([^\n]+)", rule_body):
             val = m.group(1).strip()
-            if not re.fullmatch(r"-?\d+", val):
+            if not re.fullmatch(r'"?-?\d+"?', val):
                 return "unresolved", f"non-literal {attr}"
 
     for attr in ("protocol", "ip_protocol"):
-        for m in re.finditer(rf"\b{attr}\s*=\s*([^\n]+)", rule_body):
+        for m in re.finditer(rf"\b{attr}[ \t]{{0,32}}=[ \t]{{0,32}}([^\n]+)", rule_body):
             val = m.group(1).strip()
             if not re.fullmatch(r'(?:"[^"$]*"|-?\d+)', val):
                 return "unresolved", f"non-literal {attr}"
 
-    # 2. Check for open-world CIDRs (0.0.0.0/0 or ::/0)
-    has_open_cidr = bool(re.search(r'"(?:0\.0\.0\.0/0|::/0)"', rule_body))
-    if not has_open_cidr:
+    if cidr_status != "open":
         return "ok", ""
 
-    is_admin_open, admin_detail = _is_ingress_rule_open_to_admin(rule_body)
+    is_admin_open, admin_detail = _is_ingress_rule_open_to_admin(rule_body, assume_open_cidr=True)
     if is_admin_open:
-        return "risk", admin_detail
+        return "risk", f"{admin_detail} ({', '.join(open_cidrs[:2])})"
 
-    # 3. Any open-world port other than 80 or 443 is flagged as non-web open ingress
-    from_m = re.search(r"\bfrom_port\s*=\s*(-?\d+)\b", rule_body)
-    to_m = re.search(r"\bto_port\s*=\s*(-?\d+)\b", rule_body)
+    from_m = re.search(r'\bfrom_port[ \t]{0,32}=[ \t]{0,32}"?(-?\d+)"?', rule_body)
+    to_m = re.search(r'\bto_port[ \t]{0,32}=[ \t]{0,32}"?(-?\d+)"?', rule_body)
     if from_m and to_m:
         fp, tp = int(from_m.group(1)), int(to_m.group(1))
         lo, hi = (fp, tp) if fp <= tp else (tp, fp)
@@ -2642,17 +3931,18 @@ def _inspect_ingress_rule(rule_body: str) -> tuple[str, str]:
     return "unresolved", "open CIDR with unspecified ports"
 
 
-def _is_ingress_rule_open_to_admin(rule_body: str) -> tuple[bool, str]:
-    """Check whether a comment-stripped ingress rule exposes admin/DB ports or all traffic to 0.0.0.0/0 or ::/0."""
-    has_open_cidr = bool(re.search(r'"(?:0\.0\.0\.0/0|::/0)"', rule_body))
-    if not has_open_cidr:
-        return False, ""
-    proto_m = re.search(r'\b(?:protocol|ip_protocol)\s*=\s*"([^"]+)"', rule_body, re.IGNORECASE)
+def _is_ingress_rule_open_to_admin(rule_body: str, *, assume_open_cidr: bool = False) -> tuple[bool, str]:
+    """Check whether a comment-stripped ingress rule exposes admin/DB ports or all traffic to an open CIDR."""
+    if not assume_open_cidr:
+        cidr_status, _ = _parse_cidrs_and_check_open(rule_body)
+        if cidr_status != "open":
+            return False, ""
+    proto_m = re.search(r'\b(?:protocol|ip_protocol)[ \t]{0,32}=[ \t]{0,32}"?(-1|all|[A-Za-z0-9_-]+)"?', rule_body, re.IGNORECASE)
     proto = proto_m.group(1).strip().lower() if proto_m else ""
     if proto in ("-1", "all"):
         return True, "all protocols/ports (-1)"
-    from_m = re.search(r"\bfrom_port\s*=\s*(-?\d+)\b", rule_body)
-    to_m = re.search(r"\bto_port\s*=\s*(-?\d+)\b", rule_body)
+    from_m = re.search(r'\bfrom_port[ \t]{0,32}=[ \t]{0,32}"?(-?\d+)"?', rule_body)
+    to_m = re.search(r'\bto_port[ \t]{0,32}=[ \t]{0,32}"?(-?\d+)"?', rule_body)
     if from_m and to_m:
         fp, tp = int(from_m.group(1)), int(to_m.group(1))
         lo, hi = (fp, tp) if fp <= tp else (tp, fp)
@@ -2668,29 +3958,81 @@ def _is_ingress_rule_open_to_admin(rule_body: str) -> tuple[bool, str]:
     return False, ""
 
 
-def _find_tf_blocks(clean_lines: list[str]) -> list[tuple[str, str, int, int, str]]:
-    """Lightweight Terraform HCL block splitter over comment-stripped lines returning (type, name, start, end, body)."""
-    blocks: list[tuple[str, str, int, int, str]] = []
-    header_re = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"\s*\{')
-    i = 0
-    n = len(clean_lines)
-    while i < n:
-        m = header_re.match(clean_lines[i])
-        if m:
-            res_type, res_name = m.group(1), m.group(2)
-            start = i + 1
-            depth = clean_lines[i].count("{") - clean_lines[i].count("}")
-            j = i + 1
-            while j < n and depth > 0:
-                depth += clean_lines[j].count("{") - clean_lines[j].count("}")
-                j += 1
-            end = j
-            body = "\n".join(clean_lines[i:end])
-            blocks.append((res_type, res_name, start, end, body))
-            i = end
+def _find_tf_blocks(clean_text: str) -> list[tuple[str, str, str, int, int, str]]:
+    """Linear-time, string/heredoc-aware Terraform HCL block splitter returning (kind, type, name, start, end, body)."""
+    blocks: list[tuple[str, str, str, int, int, str]] = []
+    res_header_re = re.compile(
+        r'^[ \t]{0,64}resource[ \t]{1,32}(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_-]*))[ \t]{1,32}(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_-]*))[ \t]{0,32}\{'
+    )
+    mod_header_re = re.compile(r'^[ \t]{0,64}module[ \t]{1,32}(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_-]*))[ \t]{0,32}\{')
+
+    pos = 0
+    n = len(clean_text)
+    line_no = 1
+    while pos < n:
+        nl = clean_text.find("\n", pos)
+        line_end = n if nl == -1 else nl
+        line_slice = clean_text[pos:line_end]
+
+        rm = res_header_re.match(line_slice)
+        mm = None if rm else mod_header_re.match(line_slice)
+        if rm or mm:
+            brace_idx = pos + (rm.end() if rm else mm.end()) - 1  # type: ignore[union-attr]
+            end_idx = _scan_hcl_block_end(clean_text, brace_idx)
+            body = clean_text[pos:end_idx]
+            start_line = line_no
+            end_line = start_line + body.count("\n")
+            if rm:
+                res_type = rm.group(1) or rm.group(2) or ""
+                res_name = rm.group(3) or rm.group(4) or ""
+                blocks.append(("resource", res_type, res_name, start_line, end_line, body))
+            else:
+                mod_name = mm.group(1) or mm.group(2) or ""  # type: ignore[union-attr]
+                blocks.append(("module", "module", mod_name, start_line, end_line, body))
+            line_no = end_line
+            if end_idx < n and clean_text[end_idx] == "\n":
+                line_no += 1
+                pos = end_idx + 1
+            else:
+                pos = end_idx
         else:
-            i += 1
+            pos = line_end + 1 if nl != -1 else n
+            line_no += 1
     return blocks
+
+
+def _has_secure_transport_deny_statement(body: str) -> bool:
+    """A-3: Require Effect=Deny AND aws:SecureTransport=false within the SAME IAM statement."""
+    # 1. Check HCL `statement { ... }` blocks (aws_iam_policy_document)
+    for stmt in _extract_nested_hcl_blocks(body, "statement"):
+        if (
+            re.search(r'\beffect[ \t]{0,16}=[ \t]{0,16}"Deny"', stmt, re.IGNORECASE)
+            and "aws:SecureTransport" in stmt
+            and re.search(r'"?false"?', stmt, re.IGNORECASE)
+        ):
+            return True
+    # 2. Check JSON `"Statement": [ { ... } ]` or inline JSON statements in policy strings/heredocs
+    for sm in re.finditer(r"\{", body):
+        end_i = _scan_hcl_block_end(body, sm.start())
+        chunk = body[sm.start() : end_i]
+        # Only consider leaf-ish statement objects (containing "Effect" and "Condition")
+        if '"Effect"' in chunk and '"Condition"' in chunk and '"Statement"' not in chunk:
+            if (
+                re.search(r'"Effect"\s*:\s*"Deny"', chunk, re.IGNORECASE)
+                and "aws:SecureTransport" in chunk
+                and re.search(r'"aws:SecureTransport"\s*:\s*(?:"false"|false)\b', chunk, re.IGNORECASE)
+            ):
+                return True
+    return False
+
+
+def _is_non_empty_kms_ref(val: str | None) -> bool:
+    if val is None:
+        return False
+    s = val.strip()
+    if not s or s.lower() == "null" or s in ('""', "''"):
+        return False
+    return True
 
 
 def _analyze_terraform_file(
@@ -2698,35 +4040,159 @@ def _analyze_terraform_file(
     lines: list[str],
     file_sha256: str,
     collector: _FactCollector | _RiskOnlyCollector,
+    *,
+    tf_repo_state: dict[str, Any] | None = None,
 ) -> None:
-    """Analyze Terraform HCL files (after stripping comments) for KMS, encryption, TLS, logs, backups, SGs."""
-    clean_text = _strip_hcl_comments("\n".join(lines))
-    clean_lines = clean_text.splitlines()
-    blocks = _find_tf_blocks(clean_lines)
+    """Analyze Terraform HCL files (after comment stripping) for KMS, encryption, TLS, logs, backups, SGs."""
+    clean_text, had_unclosed_comment = _strip_hcl_comments("\n".join(lines))
+    if had_unclosed_comment:
+        collector.add(
+            domain="iac_encryption_infra",
+            prefix="IAC",
+            control_tags=["terraform_parse_incomplete"],
+            summary=f"Unclosed `/*` block comment in `{rel_path}`; Terraform IaC analysis is incomplete.",
+            signal="warning",
+            file_path=rel_path,
+            line_start=1,
+            line_end=len(lines),
+            file_sha256=file_sha256,
+            lines=lines,
+            metadata={"reason": "unclosed_block_comment"},
+            context=0,
+        )
+
+    blocks = _find_tf_blocks(clean_text)
 
     has_external_sg_rules = any(
-        rt in ("aws_security_group_rule", "aws_vpc_security_group_ingress_rule") for rt, _, _, _, _ in blocks
-    ) or bool(re.search(r'^\s*module\s+"[^"]*"\s*\{', clean_text, re.MULTILINE))
+        kind == "module" or res_type in ("aws_security_group_rule", "aws_vpc_security_group_ingress_rule")
+        for kind, res_type, _, _, _, _ in blocks
+    )
+    if tf_repo_state is not None and has_external_sg_rules:
+        tf_repo_state["has_external_sg_rules"] = True
 
-    for res_type, res_name, start, end, body in blocks:
-        # KMS Key & Rotation (KMS key definition alone does NOT prove storage/DB encryption at rest)
-        if res_type in ("aws_kms_key", "google_kms_crypto_key", "azurerm_key_vault_key"):
-            tags = ["kms_managed_key"]
-            rot_enabled = bool(re.search(r"\benable_key_rotation\s*=\s*true\b", body)) or bool(
-                re.search(r"\brotation_period\s*=", body)
+    for kind, res_type, res_name, start, end, body in blocks:
+        top_attrs = _extract_top_level_hcl_attrs(body)
+
+        # S-5: Ignore positive controls on resources with literal `count = 0`
+        is_count_zero = top_attrs.get("count") == "0"
+
+        # Module blocks: detect explicit encrypted = false / storage_encrypted = false (S-5)
+        if kind == "module":
+            for enc_key in ("encrypted", "storage_encrypted"):
+                ev = top_attrs.get(enc_key)
+                if ev is not None and ev.lower() == "false":
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="IAC",
+                        control_tags=["storage_unencrypted_at_rest"],
+                        summary=f"Terraform module `{res_name}` sets `{enc_key} = false`.",
+                        signal="risk",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"module.{res_name}", "attribute": enc_key},
+                        context=0,
+                    )
+            continue
+
+        # Track S3 buckets and public access blocks repo-wide for S-5 (AP-14)
+        if res_type == "aws_s3_bucket" and not is_count_zero:
+            if tf_repo_state is not None:
+                lit_bname = top_attrs.get("bucket", "").strip('"')
+                tf_repo_state["s3_buckets"].append((res_name, lit_bname, rel_path, start, end, file_sha256, lines))
+            acl_val = top_attrs.get("acl", "").strip('"').lower()
+            if acl_val in ("public-read", "public-read-write"):
+                collector.add(
+                    domain="iac_encryption_infra",
+                    prefix="IAC",
+                    control_tags=["s3_public_acl"],
+                    summary=f"S3 bucket `{res_name}` configures public ACL (`acl = \"{acl_val}\"`).",
+                    signal="risk",
+                    file_path=rel_path,
+                    line_start=start,
+                    line_end=end,
+                    file_sha256=file_sha256,
+                    lines=lines,
+                    metadata={"resource": f"{res_type}.{res_name}", "acl": acl_val},
+                    context=0,
+                )
+            continue
+
+        if res_type == "aws_s3_bucket_acl" and not is_count_zero:
+            acl_val = top_attrs.get("acl", "").strip('"').lower()
+            if acl_val in ("public-read", "public-read-write"):
+                collector.add(
+                    domain="iac_encryption_infra",
+                    prefix="IAC",
+                    control_tags=["s3_public_acl"],
+                    summary=f"S3 bucket ACL `{res_name}` grants public access (`acl = \"{acl_val}\"`).",
+                    signal="risk",
+                    file_path=rel_path,
+                    line_start=start,
+                    line_end=end,
+                    file_sha256=file_sha256,
+                    lines=lines,
+                    metadata={"resource": f"{res_type}.{res_name}", "acl": acl_val},
+                    context=0,
+                )
+            continue
+
+        # KMS External Key (cannot rotate automatically -> halts AP-12) (A-3)
+        if res_type == "aws_kms_external_key" and not is_count_zero:
+            collector.add(
+                domain="iac_encryption_infra",
+                prefix="IAC",
+                control_tags=["kms_managed_key", "kms_key_rotation_disabled"],
+                summary=f"External KMS key `{res_name}` does not support automatic AWS KMS key rotation.",
+                signal="warning",
+                file_path=rel_path,
+                line_start=start,
+                line_end=end,
+                file_sha256=file_sha256,
+                lines=lines,
+                metadata={"resource": f"{res_type}.{res_name}", "key_rotation": False},
+                context=0,
             )
-            summary = f"Cloud KMS key resource `{res_type}.{res_name}` defined."
+
+        # KMS Key & Rotation (A-3: top-level attributes only; literal true; GCP rotation_period <= 366d)
+        elif res_type in ("aws_kms_key", "google_kms_crypto_key", "azurerm_key_vault_key"):
+            if is_count_zero:
+                continue
+            tags = ["kms_managed_key"]
+            rot_enabled = False
+            rot_detail = "Automatic key rotation is not enabled (`enable_key_rotation = true` missing)."
+
+            if res_type == "google_kms_crypto_key":
+                rp_raw = top_attrs.get("rotation_period", "")
+                rp_m = re.fullmatch(r'"(\d+)s"', rp_raw)
+                if rp_m:
+                    secs = int(rp_m.group(1))
+                    if 0 < secs <= 366 * 86400:
+                        rot_enabled = True
+                        rot_detail = f"`rotation_period = \"{secs}s\"` (<= 366 days) detected."
+                    else:
+                        rot_detail = f"`rotation_period = \"{secs}s\"` exceeds annual rotation threshold (366 days)."
+                elif rp_raw:
+                    rot_detail = f"Non-literal or unrecognized `rotation_period = {rp_raw}`."
+            else:
+                ekr = top_attrs.get("enable_key_rotation", "")
+                if ekr == "true":
+                    rot_enabled = True
+                    rot_detail = "`enable_key_rotation = true` detected."
+                elif ekr:
+                    rot_detail = f"`enable_key_rotation = {ekr}` is not literal `true`."
+
             if rot_enabled:
                 tags.append("kms_key_rotation")
-                summary += " `enable_key_rotation = true` (or `rotation_period`) detected."
             else:
                 tags.append("kms_key_rotation_disabled")
-                summary += " Automatic key rotation is not enabled (`enable_key_rotation = true` missing)."
             collector.add(
                 domain="iac_encryption_infra",
                 prefix="IAC",
                 control_tags=tags,
-                summary=summary,
+                summary=f"Cloud KMS key resource `{res_type}.{res_name}` defined. {rot_detail}",
                 signal="positive" if rot_enabled else "warning",
                 file_path=rel_path,
                 line_start=start,
@@ -2737,72 +4203,151 @@ def _analyze_terraform_file(
                 context=0,
             )
 
-        # S3 Encryption at Rest (require aws:kms / aws:kms:dsse or kms_master_key_id for KMS match)
+        # S3 Encryption at Rest (S-5: require aws:kms / aws:kms:dsse or non-null/non-empty kms_master_key_id; AES256/var blocks)
         elif res_type == "aws_s3_bucket_server_side_encryption_configuration":
-            algo_m = re.search(r'sse_algorithm\s*=\s*"([^"]+)"', body)
-            algo = algo_m.group(1) if algo_m else ""
-            has_kms_ref = bool(re.search(r"\bkms_master_key_id\s*=", body))
-            is_kms = algo.lower() in ("aws:kms", "aws:kms:dsse") or has_kms_ref
-            if is_kms:
+            if is_count_zero:
+                continue
+            default_blocks = _extract_nested_hcl_blocks(body, "apply_server_side_encryption_by_default")
+            target_blocks = default_blocks or [body]
+            for db_block in target_blocks:
+                b_attrs = _extract_top_level_hcl_attrs("{" + db_block + "}")
+                raw_algo = b_attrs.get("sse_algorithm", "")
+                algo_m = re.fullmatch(r'"([^"$]+)"', raw_algo)
+                algo = algo_m.group(1) if algo_m else ""
+                kms_ref = b_attrs.get("kms_master_key_id")
+                has_kms_ref = _is_non_empty_kms_ref(kms_ref)
+
+                if raw_algo and not algo_m:
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="IAC",
+                        control_tags=["encryption_at_rest_unresolved"],
+                        summary=f"S3 encryption `{res_name}` uses non-literal `sse_algorithm = {raw_algo}`.",
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "unresolved": True},
+                        context=0,
+                    )
+                elif algo.lower() in ("aws:kms", "aws:kms:dsse") or (has_kms_ref and algo.lower() != "aes256"):
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="IAC",
+                        control_tags=["encryption_at_rest", "s3_encryption", "s3_encryption_kms"],
+                        summary=f"S3 server-side encryption `{res_name}` specifies KMS (`{algo or 'kms_master_key_id'}`).",
+                        signal="positive",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "algorithm": algo or "aws:kms", "kms": True},
+                        context=0,
+                    )
+                else:
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="IAC",
+                        control_tags=["s3_encryption_aes256_no_kms"],
+                        summary=(
+                            f"S3 server-side encryption `{res_name}` specifies `{algo or 'SSE-S3'}` "
+                            "(not KMS-managed keys)."
+                        ),
+                        signal="info",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "algorithm": algo or "AES256", "kms": False},
+                        context=0,
+                    )
+
+        # Other AWS Storage resources (S-5: aws_ebs_volume, aws_efs_file_system, aws_redshift_cluster)
+        elif res_type in ("aws_ebs_volume", "aws_efs_file_system", "aws_redshift_cluster"):
+            if is_count_zero:
+                continue
+            enc_val = top_attrs.get("encrypted")
+            if enc_val == "false":
                 collector.add(
                     domain="iac_encryption_infra",
                     prefix="IAC",
-                    control_tags=["encryption_at_rest", "s3_encryption", "s3_encryption_kms"],
-                    summary=f"S3 server-side encryption `{res_name}` specifies KMS (`{algo or 'kms_master_key_id'}`).",
-                    signal="positive",
+                    control_tags=["storage_unencrypted_at_rest"],
+                    summary=f"Storage resource `{res_type}.{res_name}` explicitly sets `encrypted = false`.",
+                    signal="risk",
                     file_path=rel_path,
                     line_start=start,
                     line_end=end,
                     file_sha256=file_sha256,
                     lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}", "algorithm": algo or "aws:kms", "kms": True},
+                    metadata={"resource": f"{res_type}.{res_name}"},
                     context=0,
                 )
-            else:
+            elif enc_val is not None and enc_val != "true":
                 collector.add(
                     domain="iac_encryption_infra",
                     prefix="IAC",
-                    control_tags=["s3_encryption_aes256_no_kms"],
-                    summary=(
-                        f"S3 server-side encryption `{res_name}` specifies `{algo or 'SSE-S3'}` "
-                        "(not KMS-managed keys)."
-                    ),
-                    signal="info",
+                    control_tags=["encryption_at_rest_unresolved"],
+                    summary=f"Storage resource `{res_type}.{res_name}` sets non-literal `encrypted = {enc_val}`.",
+                    signal="warning",
                     file_path=rel_path,
                     line_start=start,
                     line_end=end,
                     file_sha256=file_sha256,
                     lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}", "algorithm": algo or "AES256", "kms": False},
+                    metadata={"resource": f"{res_type}.{res_name}", "unresolved": True},
                     context=0,
                 )
 
-        # AWS Managed DB Encryption & Backups (only resource types that support `storage_encrypted`)
+        # AWS Managed DB Encryption & Backups (S-5: top-level attributes only; ignore nested tags; non-literal blocks)
         elif res_type in ("aws_db_instance", "aws_rds_cluster", "aws_docdb_cluster", "aws_neptune_cluster"):
-            if re.search(r"\bstorage_encrypted\s*=\s*true\b", body):
-                has_kms_key = bool(re.search(r"\b(?:kms_key_id|kms_key_name|encryption_key)\s*=", body))
-                db_tags = ["encryption_at_rest", "db_encryption"]
-                if has_kms_key:
-                    db_tags.append("db_encryption_kms")
-                collector.add(
-                    domain="iac_encryption_infra",
-                    prefix="IAC",
-                    control_tags=db_tags,
-                    summary=(
-                        f"Managed database `{res_type}.{res_name}` sets `storage_encrypted = true` with KMS key reference."
-                        if has_kms_key
-                        else f"Managed database `{res_type}.{res_name}` sets `storage_encrypted = true` (no explicit KMS key reference)."
-                    ),
-                    signal="positive" if has_kms_key else "info",
-                    file_path=rel_path,
-                    line_start=start,
-                    line_end=end,
-                    file_sha256=file_sha256,
-                    lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}", "kms": has_kms_key},
-                    context=0,
+            if is_count_zero:
+                continue
+            se_val = top_attrs.get("storage_encrypted")
+            if se_val == "true":
+                kms_val = (
+                    top_attrs.get("kms_key_id")
+                    or top_attrs.get("kms_key_name")
+                    or top_attrs.get("encryption_key")
                 )
-            else:
+                has_kms_key = _is_non_empty_kms_ref(kms_val)
+                if has_kms_key:
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="IAC",
+                        control_tags=["encryption_at_rest", "db_encryption", "db_encryption_kms"],
+                        summary=f"Managed database `{res_type}.{res_name}` sets `storage_encrypted = true` with KMS key reference.",
+                        signal="positive",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "kms": True},
+                        context=0,
+                    )
+                else:
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="IAC",
+                        control_tags=["encryption_at_rest", "db_encryption", "db_encryption_no_kms"],
+                        summary=(
+                            f"Managed database `{res_type}.{res_name}` sets `storage_encrypted = true` "
+                            "without a non-empty KMS key reference."
+                        ),
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "kms": False},
+                        context=0,
+                    )
+            elif se_val is None or se_val == "false":
                 collector.add(
                     domain="iac_encryption_infra",
                     prefix="IAC",
@@ -2817,28 +4362,79 @@ def _analyze_terraform_file(
                     metadata={"resource": f"{res_type}.{res_name}"},
                     context=0,
                 )
-            bak_m = re.search(r"\bbackup_retention_period\s*=\s*(\d+)\b", body)
-            if bak_m and int(bak_m.group(1)) > 0:
-                days = int(bak_m.group(1))
+            else:
                 collector.add(
-                    domain="logging_monitoring",
-                    prefix="BKP",
-                    control_tags=["backup_configured"],
-                    summary=f"Automated database backups configured on `{res_type}.{res_name}` with {days}-day retention.",
-                    signal="positive",
+                    domain="iac_encryption_infra",
+                    prefix="IAC",
+                    control_tags=["encryption_at_rest_unresolved"],
+                    summary=f"Managed database `{res_type}.{res_name}` sets non-literal `storage_encrypted = {se_val}`.",
+                    signal="warning",
                     file_path=rel_path,
                     line_start=start,
                     line_end=end,
                     file_sha256=file_sha256,
                     lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}", "backup_retention_days": days},
+                    metadata={"resource": f"{res_type}.{res_name}", "unresolved": True},
                     context=0,
                 )
 
-        # S3 Public Access Block
-        elif res_type == "aws_s3_bucket_public_access_block":
+            bak_raw = top_attrs.get("backup_retention_period")
+            if bak_raw is not None:
+                bak_m = re.fullmatch(r'"?(\d+)"?', bak_raw)
+                if bak_m:
+                    days = int(bak_m.group(1))
+                    if days > 0:
+                        collector.add(
+                            domain="logging_monitoring",
+                            prefix="BKP",
+                            control_tags=["backup_configured"],
+                            summary=f"Automated database backups configured on `{res_type}.{res_name}` with {days}-day retention.",
+                            signal="positive",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "backup_retention_days": days},
+                            context=0,
+                        )
+                    else:
+                        collector.add(
+                            domain="logging_monitoring",
+                            prefix="BKP",
+                            control_tags=["backup_disabled"],
+                            summary=f"Managed database `{res_type}.{res_name}` disables automated backups (`backup_retention_period = 0`).",
+                            signal="warning",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "backup_retention_days": 0},
+                            context=0,
+                        )
+                else:
+                    collector.add(
+                        domain="logging_monitoring",
+                        prefix="BKP",
+                        control_tags=["backup_unresolved"],
+                        summary=f"Managed database `{res_type}.{res_name}` sets non-literal `backup_retention_period = {bak_raw}`.",
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "unresolved": True},
+                        context=0,
+                    )
+
+        # S3 Public Access Block (bucket-level & account-level) (S-5)
+        elif res_type in ("aws_s3_bucket_public_access_block", "aws_s3_account_public_access_block"):
+            if is_count_zero:
+                continue
             blocks_all = all(
-                re.search(rf"\b{flag}\s*=\s*true\b", body)
+                top_attrs.get(flag) == "true"
                 for flag in (
                     "block_public_acls",
                     "block_public_policy",
@@ -2846,14 +4442,19 @@ def _analyze_terraform_file(
                     "restrict_public_buckets",
                 )
             )
+            if tf_repo_state is not None and blocks_all:
+                if res_type == "aws_s3_account_public_access_block":
+                    tf_repo_state["account_public_access_block"] = True
+                else:
+                    tf_repo_state["covered_s3_refs"].add(top_attrs.get("bucket", "").strip())
             collector.add(
                 domain="iac_encryption_infra",
                 prefix="IAC",
                 control_tags=["public_access_blocked"] if blocks_all else ["public_access_partial"],
                 summary=(
-                    f"S3 Public Access Block `{res_name}` enforces all 4 public-access restrictions."
+                    f"S3 Public Access Block `{res_name}` sets all 4 public-access restriction flags to `true`."
                     if blocks_all
-                    else f"S3 Public Access Block `{res_name}` is only partially configured."
+                    else f"S3 Public Access Block `{res_name}` is partially configured or uses non-literal flag values."
                 ),
                 signal="positive" if blocks_all else "warning",
                 file_path=rel_path,
@@ -2865,65 +4466,250 @@ def _analyze_terraform_file(
                 context=0,
             )
 
-        # S3 Versioning
+        # S3 Versioning (S-5: Enabled positive, Suspended/Disabled warning, non-literal unresolved)
         elif res_type == "aws_s3_bucket_versioning":
-            if re.search(r'\bstatus\s*=\s*"Enabled"', body):
+            if is_count_zero:
+                continue
+            vc_blocks = _extract_nested_hcl_blocks(body, "versioning_configuration")
+            vc_attrs = _extract_top_level_hcl_attrs("{" + vc_blocks[0] + "}") if vc_blocks else top_attrs
+            raw_status = vc_attrs.get("status", "")
+            st_m = re.fullmatch(r'"([^"$]+)"', raw_status)
+            if st_m:
+                st_val = st_m.group(1)
+                if st_val == "Enabled":
+                    collector.add(
+                        domain="logging_monitoring",
+                        prefix="BKP",
+                        control_tags=["backup_configured", "versioning_enabled"],
+                        summary=f"S3 object versioning enabled on `{res_name}` for point-in-time recovery.",
+                        signal="positive",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "status": "Enabled"},
+                        context=0,
+                    )
+                elif st_val in ("Suspended", "Disabled"):
+                    collector.add(
+                        domain="logging_monitoring",
+                        prefix="BKP",
+                        control_tags=["versioning_disabled"],
+                        summary=f"S3 object versioning on `{res_name}` is `{st_val}`.",
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "status": st_val},
+                        context=0,
+                    )
+            elif raw_status:
                 collector.add(
                     domain="logging_monitoring",
                     prefix="BKP",
-                    control_tags=["backup_configured", "versioning_enabled"],
-                    summary=f"S3 object versioning enabled on `{res_name}` for point-in-time recovery.",
-                    signal="positive",
+                    control_tags=["backup_unresolved"],
+                    summary=f"S3 versioning `{res_name}` uses non-literal `status = {raw_status}`.",
+                    signal="warning",
                     file_path=rel_path,
                     line_start=start,
                     line_end=end,
                     file_sha256=file_sha256,
                     lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}"},
+                    metadata={"resource": f"{res_type}.{res_name}", "unresolved": True},
                     context=0,
                 )
 
-        # TLS Enforcement on Load Balancers / CloudFront / S3 Bucket Policy
+        # TLS Enforcement on Load Balancers / CloudFront / S3 Bucket Policy (S-2 & A-3 allowlist)
         elif res_type in ("aws_lb_listener", "aws_alb_listener", "aws_cloudfront_distribution", "aws_s3_bucket_policy"):
-            tls_m = re.search(
-                r'(?:ssl_policy|minimum_protocol_version)\s*=\s*"([^"]*(?:TLS13|TLSv1\.2|TLSv1\.3|TLS-1-2|TLS-1-3)[^"]*)"',
-                body,
-                re.IGNORECASE,
-            )
-            secure_transport = "aws:SecureTransport" in body and "false" in body.lower() and "Deny" in body
-            if tls_m or secure_transport:
-                policy_label = tls_m.group(1) if tls_m else "aws:SecureTransport Deny"
-                collector.add(
-                    domain="iac_encryption_infra",
-                    prefix="TLS",
-                    control_tags=["encryption_in_transit", "tls_enforced"],
-                    summary=f"Infrastructure TLS policy enforced on `{res_type}.{res_name}` (`{policy_label}`).",
-                    signal="positive",
-                    file_path=rel_path,
-                    line_start=start,
-                    line_end=end,
-                    file_sha256=file_sha256,
-                    lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}", "tls_policy": policy_label},
-                    context=0,
-                )
+            if is_count_zero:
+                continue
+            if res_type in ("aws_lb_listener", "aws_alb_listener"):
+                proto_raw = top_attrs.get("protocol", "").strip('"').upper()
+                if proto_raw == "HTTP":
+                    def_actions = _extract_nested_hcl_blocks(body, "default_action")
+                    is_redirect = bool(def_actions) and all(
+                        re.search(r'\btype[ \t]{0,16}=[ \t]{0,16}"redirect"', da, re.IGNORECASE)
+                        for da in def_actions
+                    )
+                    if not is_redirect:
+                        collector.add(
+                            domain="iac_encryption_infra",
+                            prefix="TLS",
+                            control_tags=["plaintext_listener"],
+                            summary=f"Plaintext HTTP listener `{res_type}.{res_name}` does not redirect to HTTPS.",
+                            signal="risk",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "protocol": "HTTP"},
+                            context=0,
+                        )
+                ssl_raw = top_attrs.get("ssl_policy")
+                if ssl_raw is not None:
+                    sm = re.fullmatch(r'"([^"$]+)"', ssl_raw)
+                    if sm and _ALLOWED_ELB_TLS_POLICIES_RE.match(sm.group(1)):
+                        collector.add(
+                            domain="iac_encryption_infra",
+                            prefix="TLS",
+                            control_tags=["encryption_in_transit", "tls_enforced"],
+                            summary=f"Infrastructure TLS policy configured on `{res_type}.{res_name}` (`{sm.group(1)}`).",
+                            signal="positive",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "tls_policy": sm.group(1)},
+                            context=0,
+                        )
+                    else:
+                        collector.add(
+                            domain="iac_encryption_infra",
+                            prefix="TLS",
+                            control_tags=["tls_policy_legacy"],
+                            summary=f"Load balancer listener `{res_type}.{res_name}` uses legacy or non-literal `ssl_policy = {ssl_raw}`.",
+                            signal="risk",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "tls_policy": ssl_raw},
+                            context=0,
+                        )
 
-        # CloudWatch Log Group / CloudTrail Retention (>= 30 days required for AP-25)
+            elif res_type == "aws_cloudfront_distribution":
+                if re.search(r'\bviewer_protocol_policy[ \t]{0,16}=[ \t]{0,16}"allow-all"', body, re.IGNORECASE):
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="TLS",
+                        control_tags=["tls_policy_legacy"],
+                        summary=f"CloudFront distribution `{res_name}` allows plaintext HTTP (`viewer_protocol_policy = \"allow-all\"`).",
+                        signal="risk",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "viewer_protocol_policy": "allow-all"},
+                        context=0,
+                    )
+                mp_m = re.search(r'\bminimum_protocol_version[ \t]{0,16}=[ \t]{0,16}([^\n]+)', body)
+                if mp_m:
+                    mp_raw = mp_m.group(1).strip()
+                    sm = re.fullmatch(r'"([^"$]+)"', mp_raw)
+                    if sm and _ALLOWED_MIN_PROTOCOL_RE.match(sm.group(1)):
+                        collector.add(
+                            domain="iac_encryption_infra",
+                            prefix="TLS",
+                            control_tags=["encryption_in_transit", "tls_enforced"],
+                            summary=f"CloudFront TLS minimum protocol configured on `{res_name}` (`{sm.group(1)}`).",
+                            signal="positive",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "tls_policy": sm.group(1)},
+                            context=0,
+                        )
+                    else:
+                        collector.add(
+                            domain="iac_encryption_infra",
+                            prefix="TLS",
+                            control_tags=["tls_policy_legacy"],
+                            summary=f"CloudFront distribution `{res_name}` uses legacy or non-literal `minimum_protocol_version = {mp_raw}`.",
+                            signal="risk",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={"resource": f"{res_type}.{res_name}", "tls_policy": mp_raw},
+                            context=0,
+                        )
+
+            elif res_type == "aws_s3_bucket_policy":
+                if _has_secure_transport_deny_statement(body):
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="TLS",
+                        control_tags=["encryption_in_transit", "tls_enforced"],
+                        summary=f"S3 bucket policy `{res_name}` denies non-HTTPS requests (`aws:SecureTransport = false`).",
+                        signal="positive",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "tls_policy": "aws:SecureTransport Deny"},
+                        context=0,
+                    )
+
+        # CloudWatch Log Group / CloudTrail Retention (>= 30 days required; quoted int accepted; non-literal blocks) (A-3)
         elif res_type in ("aws_cloudwatch_log_group", "aws_cloudtrail"):
-            ret_m = re.search(r"\bretention_in_days\s*=\s*(\d+)\b", body)
-            name_m = re.search(r'\bname\s*=\s*"([^"]+)"', body)
-            lg_name = name_m.group(1) if name_m else res_name
-            if ret_m:
-                days = int(ret_m.group(1))
-                if days < 30:
+            if is_count_zero:
+                continue
+            ret_raw = top_attrs.get("retention_in_days")
+            name_raw = top_attrs.get("name", "")
+            nm = re.fullmatch(r'"([^"]+)"', name_raw)
+            lg_name = nm.group(1) if nm else res_name
+            if ret_raw is not None:
+                ret_m = re.fullmatch(r'"?(\d+)"?', ret_raw)
+                if ret_m:
+                    days = int(ret_m.group(1))
+                    if days < 30:
+                        collector.add(
+                            domain="logging_monitoring",
+                            prefix="LOG",
+                            control_tags=["log_retention_too_short"],
+                            summary=(
+                                f"Log group `{lg_name}` sets `retention_in_days = {days}` "
+                                "(below the 30-day minimum threshold)."
+                            ),
+                            signal="warning",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={
+                                "resource": f"{res_type}.{res_name}",
+                                "log_group_name": lg_name,
+                                "retention_in_days": days,
+                            },
+                            context=0,
+                        )
+                    else:
+                        collector.add(
+                            domain="logging_monitoring",
+                            prefix="LOG",
+                            control_tags=["audit_logging", "log_retention_configured"],
+                            summary=f"Log group retention is defined in IaC ({days} days: `{lg_name}`).",
+                            signal="positive",
+                            file_path=rel_path,
+                            line_start=start,
+                            line_end=end,
+                            file_sha256=file_sha256,
+                            lines=lines,
+                            metadata={
+                                "resource": f"{res_type}.{res_name}",
+                                "log_group_name": lg_name,
+                                "retention_in_days": days,
+                            },
+                            context=0,
+                        )
+                else:
                     collector.add(
                         domain="logging_monitoring",
                         prefix="LOG",
-                        control_tags=["log_retention_too_short"],
-                        summary=(
-                            f"Log group `{lg_name}` sets `retention_in_days = {days}` "
-                            "(below the 30-day minimum threshold)."
-                        ),
+                        control_tags=["log_retention_unresolved"],
+                        summary=f"Log group `{lg_name}` sets non-literal `retention_in_days = {ret_raw}`.",
                         signal="warning",
                         file_path=rel_path,
                         line_start=start,
@@ -2933,26 +4719,7 @@ def _analyze_terraform_file(
                         metadata={
                             "resource": f"{res_type}.{res_name}",
                             "log_group_name": lg_name,
-                            "retention_in_days": days,
-                        },
-                        context=0,
-                    )
-                else:
-                    collector.add(
-                        domain="logging_monitoring",
-                        prefix="LOG",
-                        control_tags=["audit_logging", "log_retention_configured"],
-                        summary=f"Log group retention is defined in IaC ({days} days: `{lg_name}`).",
-                        signal="positive",
-                        file_path=rel_path,
-                        line_start=start,
-                        line_end=end,
-                        file_sha256=file_sha256,
-                        lines=lines,
-                        metadata={
-                            "resource": f"{res_type}.{res_name}",
-                            "log_group_name": lg_name,
-                            "retention_in_days": days,
+                            "unresolved": True,
                         },
                         context=0,
                     )
@@ -2972,16 +4739,18 @@ def _analyze_terraform_file(
                     context=0,
                 )
 
-        # Security Group Check (per inline ingress block only; egress ignored)
-        elif res_type == "aws_security_group":
+        # Security Group Check (aws_security_group + aws_default_security_group) (A-3)
+        elif res_type in ("aws_security_group", "aws_default_security_group"):
+            if is_count_zero:
+                continue
             ingress_blocks = _extract_nested_hcl_blocks(body, "ingress")
             open_findings: list[str] = []
             unresolved_findings: list[str] = []
             non_web_findings: list[str] = []
 
-            if re.search(r'\bdynamic\s+"ingress"\s*\{', body):
+            if re.search(r'\bdynamic[ \t]{1,16}"ingress"[ \t]{0,16}\{', body):
                 unresolved_findings.append('dynamic "ingress" block')
-            if re.search(r"\bingress\s*=", body):
+            if "ingress" in top_attrs:
                 unresolved_findings.append("attribute-syntax ingress assignment")
 
             for ing in ingress_blocks:
@@ -2998,7 +4767,7 @@ def _analyze_terraform_file(
                     domain="iac_encryption_infra",
                     prefix="NET",
                     control_tags=["unrestricted_admin_ingress"],
-                    summary=f"Security group `{res_name}` exposes {', '.join(open_findings)} to `0.0.0.0/0` or `::/0`.",
+                    summary=f"Security group `{res_name}` exposes {', '.join(open_findings)} to open-world CIDR.",
                     signal="risk",
                     file_path=rel_path,
                     line_start=start,
@@ -3033,7 +4802,7 @@ def _analyze_terraform_file(
                     control_tags=["unrestricted_non_web_ingress"],
                     summary=(
                         f"Security group `{res_name}` exposes non-web {', '.join(non_web_findings)} "
-                        f"to `0.0.0.0/0` or `::/0`."
+                        "to open-world CIDR."
                     ),
                     signal="warning",
                     file_path=rel_path,
@@ -3058,7 +4827,7 @@ def _analyze_terraform_file(
                     control_tags=["network_sg_restricted"],
                     summary=(
                         f"Checked {n_ing} literal inline ingress block(s) on `{res_name}`: "
-                        f"no `0.0.0.0/0` or `::/0` exposure on ports other than 80/443."
+                        "no open-world CIDR exposure on ports other than 80/443."
                     ),
                     signal="positive",
                     file_path=rel_path,
@@ -3070,16 +4839,21 @@ def _analyze_terraform_file(
                     context=0,
                 )
 
-        # Standalone SG ingress rules: detect risks (never emit positive network_sg_restricted)
-        elif res_type == "aws_security_group_rule":
-            if re.search(r'\btype\s*=\s*"ingress"', body, re.IGNORECASE):
-                is_open, detail = _is_ingress_rule_open_to_admin(body)
-                if is_open:
+        # Standalone SG ingress rules: detect risks & unresolved (never emit positive network_sg_restricted) (A-3)
+        elif res_type in ("aws_security_group_rule", "aws_vpc_security_group_ingress_rule"):
+            if is_count_zero:
+                continue
+            is_ingress = res_type == "aws_vpc_security_group_ingress_rule" or bool(
+                re.search(r'\btype[ \t]{0,16}=[ \t]{0,16}"ingress"', body, re.IGNORECASE)
+            )
+            if is_ingress:
+                status, detail = _inspect_ingress_rule(body)
+                if status == "risk":
                     collector.add(
                         domain="iac_encryption_infra",
                         prefix="NET",
                         control_tags=["unrestricted_admin_ingress"],
-                        summary=f"Security group rule `{res_name}` exposes {detail} to `0.0.0.0/0` or `::/0`.",
+                        summary=f"Security group rule `{res_name}` exposes {detail} to open-world CIDR.",
                         signal="risk",
                         file_path=rel_path,
                         line_start=start,
@@ -3089,24 +4863,55 @@ def _analyze_terraform_file(
                         metadata={"resource": f"{res_type}.{res_name}", "exposed": [detail]},
                         context=0,
                     )
+                elif status == "unresolved":
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="NET",
+                        control_tags=["security_group_unresolved_ingress"],
+                        summary=f"Standalone ingress rule `{res_type}.{res_name}` has unresolved attribute ({detail}).",
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "unresolved": [detail]},
+                        context=0,
+                    )
+                elif status == "non_web_open":
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="NET",
+                        control_tags=["unrestricted_non_web_ingress"],
+                        summary=f"Standalone ingress rule `{res_type}.{res_name}` exposes non-web {detail} to open-world CIDR.",
+                        signal="warning",
+                        file_path=rel_path,
+                        line_start=start,
+                        line_end=end,
+                        file_sha256=file_sha256,
+                        lines=lines,
+                        metadata={"resource": f"{res_type}.{res_name}", "exposed": [detail]},
+                        context=0,
+                    )
 
-        elif res_type == "aws_vpc_security_group_ingress_rule":
-            is_open, detail = _is_ingress_rule_open_to_admin(body)
-            if is_open:
-                collector.add(
-                    domain="iac_encryption_infra",
-                    prefix="NET",
-                    control_tags=["unrestricted_admin_ingress"],
-                    summary=f"VPC security group ingress rule `{res_name}` exposes {detail} to `0.0.0.0/0` or `::/0`.",
-                    signal="risk",
-                    file_path=rel_path,
-                    line_start=start,
-                    line_end=end,
-                    file_sha256=file_sha256,
-                    lines=lines,
-                    metadata={"resource": f"{res_type}.{res_name}", "exposed": [detail]},
-                    context=0,
-                )
+        # Unsupported GCP/Azure firewall rules halt AP-20 (A-3)
+        elif res_type in ("google_compute_firewall", "azurerm_network_security_rule"):
+            if is_count_zero:
+                continue
+            collector.add(
+                domain="iac_encryption_infra",
+                prefix="NET",
+                control_tags=["network_rule_unsupported_type"],
+                summary=f"Firewall resource `{res_type}.{res_name}` is not statically verified by Aegis-Prep; manual review required.",
+                signal="warning",
+                file_path=rel_path,
+                line_start=start,
+                line_end=end,
+                file_sha256=file_sha256,
+                lines=lines,
+                metadata={"resource": f"{res_type}.{res_name}"},
+                context=0,
+            )
 
 
 def _analyze_json_mcp_file(
@@ -3115,33 +4920,45 @@ def _analyze_json_mcp_file(
     lines: list[str],
     file_sha256: str,
     collector: _FactCollector,
-) -> None:
-    """Detect MCP tool schemas in JSON configuration files (e.g., mcp.json, tools.json)."""
+) -> bool:
+    """Detect MCP tool schemas in JSON configuration files (e.g., mcp.json, tools.json).
+
+    Returns True if JSON parsed cleanly (or was non-MCP JSON), False on RecursionError / int-str ValueError (A-9).
+    """
     try:
         data = json.loads(content)
     except json.JSONDecodeError:
-        return
+        return True
+    except (RecursionError, ValueError):
+        return False
     if not isinstance(data, dict):
-        return
+        return True
     tools = data.get("tools")
     if not isinstance(tools, list):
-        return
+        return True
+
+    # Single-pass line lookup map for O(T + L) runtime (A-8)
+    name_to_line: dict[str, int] = {}
+    for idx, line in enumerate(lines, start=1):
+        for nm in re.finditer(r'"name"\s*:\s*"((?:[^"\\]|\\.)*)"', line):
+            t_key = nm.group(1)
+            if t_key not in name_to_line:
+                name_to_line[t_key] = idx
+
     for tool in tools:
         if not isinstance(tool, dict):
             continue
-        name = str(tool.get("name", "unnamed_tool"))
+        raw_name = str(tool.get("name", "unnamed_tool"))
+        name = _sanitize_utf8(raw_name)
         ann = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else {}
-        ro = ann.get("readOnlyHint", tool.get("readOnlyHint"))
-        destr = ann.get("destructiveHint", tool.get("destructiveHint"))
+        ro_raw = ann.get("readOnlyHint", tool.get("readOnlyHint"))
+        destr_raw = ann.get("destructiveHint", tool.get("destructiveHint"))
+        ro = ro_raw if isinstance(ro_raw, bool) else None
+        destr = destr_raw if isinstance(destr_raw, bool) else None
         schema_obj = tool.get("inputSchema")
         has_schema = isinstance(schema_obj, dict) and len(schema_obj) > 0
 
-        # Find approximate line number of tool name
-        line_no = 1
-        for idx, line in enumerate(lines, start=1):
-            if f'"{name}"' in line:
-                line_no = idx
-                break
+        line_no = name_to_line.get(raw_name, 1)
 
         tags = ["mcp_tool_defined"]
         if has_schema:
@@ -3171,6 +4988,21 @@ def _analyze_json_mcp_file(
             lines=lines,
             metadata={"tool_name": name, "readOnlyHint": ro, "destructiveHint": destr, "has_input_schema": has_schema},
         )
+    return True
+
+
+_NORM_CATALOG: dict[str, tuple[str, tuple[str, str, str]]] = {
+    _normalize_pkg_name(k): (k, v) for k, v in SUBPROCESSOR_CATALOG.items()
+}
+
+
+def _extract_dep_name_from_spec(spec: str) -> str:
+    """Extract normalized package name from a PEP 508 dependency specifier."""
+    s = spec.strip()
+    if not s or s.startswith("#") or s.startswith("-"):
+        return ""
+    raw = re.split(r"[=<>!~\[;\s@]", s, maxsplit=1)[0].strip()
+    return raw
 
 
 def _extract_subprocessors_from_manifest(
@@ -3181,30 +5013,93 @@ def _extract_subprocessors_from_manifest(
     file_sha256: str,
     subprocessors: list[Subprocessor],
     collector: _FactCollector,
-) -> None:
-    """Extract third-party AI/Cloud/DB/Observability subprocessors from dependency manifests."""
+    *,
+    unclassified_pkgs: set[str] | None = None,
+) -> bool:
+    """Extract third-party AI/Cloud/DB/Observability SDKs from dependency manifests (A-12).
+
+    Returns False if a manifest triggers RecursionError / int-limit ValueError (A-9).
+    """
     found_in_file: list[tuple[str, int, tuple[str, str, str]]] = []
+    seen_pkgs_in_file: set[str] = set()
+
+    def _find_pkg_line(raw_pkg: str) -> int:
+        pat = re.compile(rf'(?:["\']|^)[ \t]*{re.escape(raw_pkg)}(?:[=<>!~\[\s"\'@]|$)', re.IGNORECASE)
+        for idx, line in enumerate(lines, start=1):
+            if pat.search(line):
+                return idx
+        return 1
+
+    def _record_manifest_pkg(raw_pkg: str, line_no: int) -> None:
+        if not raw_pkg:
+            return
+        norm = _normalize_pkg_name(raw_pkg)
+        if norm in ("python", ""):
+            return
+        if norm in _NORM_CATALOG:
+            canon_pkg, meta = _NORM_CATALOG[norm]
+            if canon_pkg not in seen_pkgs_in_file:
+                seen_pkgs_in_file.add(canon_pkg)
+                found_in_file.append((canon_pkg, line_no, meta))
+        elif unclassified_pkgs is not None:
+            unclassified_pkgs.add(norm)
 
     if file_name == "requirements.txt" or (file_name.startswith("requirements") and file_name.endswith(".txt")):
         for idx, raw_line in enumerate(lines, start=1):
             stripped = raw_line.strip()
             if not stripped or stripped.startswith("#") or stripped.startswith("-"):
                 continue
-            pkg = re.split(r"[=<>!~\[;\s]", stripped, maxsplit=1)[0].strip().lower()
-            if pkg in SUBPROCESSOR_CATALOG:
-                found_in_file.append((pkg, idx, SUBPROCESSOR_CATALOG[pkg]))
+            raw_pkg = _extract_dep_name_from_spec(stripped)
+            _record_manifest_pkg(raw_pkg, idx)
 
     elif file_name == "pyproject.toml":
-        for idx, raw_line in enumerate(lines, start=1):
-            for pkg_name, meta in SUBPROCESSOR_CATALOG.items():
-                if re.search(rf'["\']{re.escape(pkg_name)}(?:[=<>!~\[\s"\']|$)', raw_line, re.IGNORECASE):
-                    found_in_file.append((pkg_name, idx, meta))
+        try:
+            toml_data = tomllib.loads(content)
+        except tomllib.TOMLDecodeError:
+            toml_data = {}
+        except (RecursionError, ValueError):
+            return False
+
+        dep_specs: list[str] = []
+        if isinstance(toml_data, dict):
+            proj = toml_data.get("project")
+            if isinstance(proj, dict):
+                deps_list = proj.get("dependencies")
+                if isinstance(deps_list, list):
+                    dep_specs.extend(str(d) for d in deps_list if isinstance(d, str))
+                opt_deps = proj.get("optional-dependencies")
+                if isinstance(opt_deps, dict):
+                    for grp_deps in opt_deps.values():
+                        if isinstance(grp_deps, list):
+                            dep_specs.extend(str(d) for d in grp_deps if isinstance(d, str))
+            dep_groups = toml_data.get("dependency-groups")
+            if isinstance(dep_groups, dict):
+                for grp_deps in dep_groups.values():
+                    if isinstance(grp_deps, list):
+                        dep_specs.extend(str(d) for d in grp_deps if isinstance(d, str))
+            poetry = toml_data.get("tool", {}).get("poetry") if isinstance(toml_data.get("tool"), dict) else None
+            if isinstance(poetry, dict):
+                p_deps = poetry.get("dependencies")
+                if isinstance(p_deps, dict):
+                    dep_specs.extend(str(k) for k in p_deps.keys())
+                p_groups = poetry.get("group")
+                if isinstance(p_groups, dict):
+                    for grp in p_groups.values():
+                        if isinstance(grp, dict) and isinstance(grp.get("dependencies"), dict):
+                            dep_specs.extend(str(k) for k in grp["dependencies"].keys())
+
+        for spec in dep_specs:
+            raw_pkg = _extract_dep_name_from_spec(spec)
+            if raw_pkg:
+                _record_manifest_pkg(raw_pkg, _find_pkg_line(raw_pkg))
 
     elif file_name == "package.json":
         try:
             data = json.loads(content)
         except json.JSONDecodeError:
             data = {}
+        except (RecursionError, ValueError):
+            return False
         deps: dict[str, Any] = {}
         if isinstance(data, dict):
             for section in ("dependencies", "devDependencies", "peerDependencies"):
@@ -3212,14 +5107,7 @@ def _extract_subprocessors_from_manifest(
                 if isinstance(sec, dict):
                     deps.update(sec)
         for pkg_name in sorted(deps.keys()):
-            low = pkg_name.lower()
-            if low in SUBPROCESSOR_CATALOG:
-                line_no = 1
-                for idx, line in enumerate(lines, start=1):
-                    if f'"{pkg_name}"' in line:
-                        line_no = idx
-                        break
-                found_in_file.append((pkg_name, line_no, SUBPROCESSOR_CATALOG[low]))
+            _record_manifest_pkg(pkg_name, _find_pkg_line(pkg_name))
 
     if found_in_file:
         vendor_names: list[str] = []
@@ -3256,6 +5144,7 @@ def _extract_subprocessors_from_manifest(
             metadata={"vendors": vendor_names, "packages": [item[0] for item in found_in_file]},
             context=1,
         )
+    return True
 
 
 _PEM_BEGIN_RE = re.compile(r"-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----")
@@ -3436,10 +5325,24 @@ def scan_repository(
     file_hashes: dict[str, str] = {}
     subprocessors: list[Subprocessor] = []
     imported_prod_sdks: dict[str, tuple[tuple[str, ...], str, int, str, list[str]]] = {}
+    prod_py_defs: dict[str, bool] = {}
+    tf_repo_state: dict[str, Any] = {
+        "has_external_sg_rules": False,
+        "s3_buckets": [],
+        "covered_s3_refs": set(),
+        "account_public_access_block": False,
+    }
 
     code_files_scanned: list[tuple[str, str]] = []
     skipped_large_files: list[str] = []
     parse_failed_files: list[str] = []
+    unreadable_files: list[str] = []
+    excluded_dirs_count = 0
+    excluded_dir_names: set[str] = set()
+    truncated_lines_count = 0
+    truncated_files_count = 0
+    unclassified_manifest_pkgs: set[str] = set()
+    manifest_raw_entries: list[tuple[bytes, str]] = []
     binary_files_skipped = 0
     utf16_files_skipped = 0
     skipped_non_regular_files = 0
@@ -3456,11 +5359,14 @@ def scan_repository(
         clean_dirs: list[str] = []
         for d in sorted(dirnames):
             if d in EXCLUDED_DIRS or d.endswith(".egg-info"):
+                excluded_dirs_count += 1
+                excluded_dir_names.add(_sanitize_utf8(d))
                 continue
             dpath = Path(dirpath) / d
             try:
                 dst = os.lstat(dpath)
             except OSError:
+                unreadable_files.append(_sanitize_utf8(dpath.relative_to(root).as_posix()))
                 continue
             if stat.S_ISLNK(dst.st_mode) or not stat.S_ISDIR(dst.st_mode):
                 skipped_non_regular_files += 1
@@ -3474,19 +5380,23 @@ def scan_repository(
             all_files.append(fpath)
 
     for fpath in all_files:
+        raw_rel_path = fpath.relative_to(root).as_posix()
+        rel_path = _sanitize_utf8(raw_rel_path)
         try:
             st = os.lstat(fpath)
         except OSError:
+            unreadable_files.append(rel_path)
             continue
         if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
             skipped_non_regular_files += 1
             continue
         if st.st_size > MAX_FILE_BYTES:
-            skipped_large_files.append(fpath.relative_to(root).as_posix())
+            skipped_large_files.append(rel_path)
             continue
         try:
             raw = fpath.read_bytes()
         except OSError:
+            unreadable_files.append(rel_path)
             continue
         if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
             utf16_files_skipped += 1
@@ -3495,16 +5405,53 @@ def scan_repository(
             binary_files_skipped += 1
             continue
 
-        rel_path = fpath.relative_to(root).as_posix()
         file_sha256 = _sha256_bytes(raw)
         file_hashes[rel_path] = file_sha256
+        manifest_raw_entries.append((os.fsencode(raw_rel_path), file_sha256))
 
-        # Strip UTF-8 BOM before AST/static analysis; truncate ultra-long lines (>20k chars) for regex safety
+        # Strip UTF-8 BOM before AST/static analysis; truncate ultra-long lines (>20k chars) for regex safety (A-7)
         text = raw.decode("utf-8-sig", errors="replace")
         raw_lines = text.splitlines()
-        lines = [ln[:max_line_chars] if len(ln) > max_line_chars else ln for ln in raw_lines]
-        safe_text = "\n".join(lines) if any(len(ln) > max_line_chars for ln in raw_lines) else text
-        fname = fpath.name
+        file_truncated = 0
+        lines: list[str] = []
+        for l_idx, ln in enumerate(raw_lines, start=1):
+            if len(ln) > max_line_chars:
+                file_truncated += 1
+                # Pre-truncation high-confidence secret scan past column 20,000 (A-7)
+                tail_matches = extract_secret_matches(
+                    ln[max_line_chars - 64 :],
+                    high_confidence_only=True,
+                    allow_unquoted_env=False,
+                )
+                if tail_matches:
+                    t_names = list(dict.fromkeys(m[0] for m in tail_matches))
+                    total_hardcoded_secrets += 1
+                    collector.add(
+                        domain="iac_encryption_infra",
+                        prefix="SEC",
+                        control_tags=["hardcoded_secret_detected"],
+                        summary=(
+                            f"Potential hardcoded credential pattern ({', '.join(t_names)}) detected "
+                            f"past column {max_line_chars} at `{rel_path}:{l_idx}` (redacted to {REDACTED_TOKEN})."
+                        ),
+                        signal="risk",
+                        file_path=rel_path,
+                        line_start=l_idx,
+                        line_end=l_idx,
+                        file_sha256=file_sha256,
+                        lines=[],
+                        metadata={"secret_types": t_names, "truncated_tail": True},
+                        require_redaction=True,
+                        snippet_override="[Truncated line secret omitted]",
+                    )
+                lines.append(ln[:max_line_chars])
+            else:
+                lines.append(ln)
+        if file_truncated:
+            truncated_lines_count += file_truncated
+            truncated_files_count += 1
+        safe_text = "\n".join(lines) if file_truncated else text
+        fname = _sanitize_utf8(fpath.name)
         suffix = fpath.suffix.lower()
         is_non_prod = _is_non_production_path(rel_path)
         is_untracked = tracked_files is not None and rel_path not in tracked_files
@@ -3536,6 +5483,7 @@ def scan_repository(
                 file_sha256,
                 active_collector,
                 imported_sdks=None if exclude_positive else imported_prod_sdks,
+                prod_py_defs=None if exclude_positive else prod_py_defs,
             )
             if counts["parse_failed"]:
                 parse_failed_files.append(rel_path)
@@ -3562,35 +5510,151 @@ def scan_repository(
             total_dangerous_exec += counts["dangerous_exec"]
             total_exec_incomplete += counts.get("exec_incomplete", 0)
 
-        # Dockerfile analysis
-        elif fname == "Dockerfile" or fname.startswith("Dockerfile.") or suffix == ".dockerfile":
+        # Dockerfile / Containerfile analysis (A-4)
+        elif _is_dockerfile_name(fname):
             _analyze_dockerfile(rel_path, lines, file_sha256, active_collector)
 
-        # Terraform analysis
+        # Terraform analysis (.tf and unsupported .tf.json) (S-4)
         elif suffix == ".tf":
-            _analyze_terraform_file(rel_path, lines, file_sha256, active_collector)
+            _analyze_terraform_file(
+                rel_path,
+                lines,
+                file_sha256,
+                active_collector,
+                tf_repo_state=None if exclude_positive else tf_repo_state,
+            )
+        elif fname.lower().endswith(".tf.json"):
+            collector.add(
+                domain="iac_encryption_infra",
+                prefix="IAC",
+                control_tags=["terraform_json_unsupported"],
+                summary=f"Terraform JSON file `{rel_path}` is not statically parsed by Aegis-Prep; IaC questions halted for manual review.",
+                signal="warning",
+                file_path=rel_path,
+                line_start=1,
+                line_end=min(len(lines), 5) if lines else 1,
+                file_sha256=file_sha256,
+                lines=lines,
+                metadata={"unsupported_format": ".tf.json"},
+                context=0,
+            )
 
         # JSON MCP / package.json analysis (tracked production only)
         elif not exclude_positive and suffix == ".json":
             if fname == "package.json":
-                _extract_subprocessors_from_manifest(
-                    rel_path, fname, text, lines, file_sha256, subprocessors, collector
+                ok = _extract_subprocessors_from_manifest(
+                    rel_path,
+                    fname,
+                    text,
+                    lines,
+                    file_sha256,
+                    subprocessors,
+                    collector,
+                    unclassified_pkgs=unclassified_manifest_pkgs,
                 )
+                if not ok:
+                    parse_failed_files.append(rel_path)
             else:
-                _analyze_json_mcp_file(rel_path, text, lines, file_sha256, collector)
+                ok = _analyze_json_mcp_file(rel_path, text, lines, file_sha256, collector)
+                if not ok:
+                    parse_failed_files.append(rel_path)
 
         # Python dependency manifests (tracked production only)
         elif not exclude_positive and (
             fname in ("requirements.txt", "pyproject.toml")
             or (fname.startswith("requirements") and fname.endswith(".txt"))
         ):
-            _extract_subprocessors_from_manifest(
-                rel_path, fname, text, lines, file_sha256, subprocessors, collector
+            ok = _extract_subprocessors_from_manifest(
+                rel_path,
+                fname,
+                text,
+                lines,
+                file_sha256,
+                subprocessors,
+                collector,
+                unclassified_pkgs=unclassified_manifest_pkgs,
             )
+            if not ok:
+                parse_failed_files.append(rel_path)
 
-    # Compute deterministic manifest SHA-256 over all scanned file hashes
-    manifest_payload = "\n".join(f"{p}:{file_hashes[p]}" for p in sorted(file_hashes.keys()))
-    manifest_sha256 = _sha256_text(manifest_payload)
+    # S-3 post-pass: downgrade RBAC guard facts that neither resolve to an authz library nor to a non-trivial prod def
+    for fact in collector.facts:
+        if "rbac_enforced" in fact.control_tags and fact.signal == "positive":
+            is_auth_lib = bool(fact.metadata.get("rbac_auth_lib"))
+            rbac_short = str(fact.metadata.get("rbac_short", ""))
+            if not is_auth_lib and not prod_py_defs.get(rbac_short, False):
+                fact.control_tags = ["rbac_guard_unresolved"]
+                fact.signal = "info"
+                fact.summary = (
+                    f"RBAC guard reference `{fact.metadata.get('rbac_call', rbac_short)}` could not be resolved "
+                    "to a non-trivial production definition or known authorization library."
+                )
+
+    # A-3 post-pass: repo-wide external SG rules or Terraform modules suppress positive inline network_sg_restricted
+    if tf_repo_state["has_external_sg_rules"]:
+        for fact in collector.facts:
+            if "network_sg_restricted" in fact.control_tags:
+                fact.control_tags = ["network_sg_external_rules_present"]
+                fact.signal = "info"
+                fact.summary += " (Standalone SG rule resources or Terraform modules exist elsewhere in the repository.)"
+
+    # S-5 post-pass: every aws_s3_bucket must be covered by a complete public access block (unless account-level block exists)
+    if tf_repo_state["s3_buckets"] and not tf_repo_state["account_public_access_block"]:
+        covered_refs: set[str] = tf_repo_state["covered_s3_refs"]
+        for b_res_name, b_lit_name, b_rel, b_start, b_end, b_sha, b_lines in tf_repo_state["s3_buckets"]:
+            expected_refs = {
+                f"aws_s3_bucket.{b_res_name}.id",
+                f"aws_s3_bucket.{b_res_name}.bucket",
+                f"aws_s3_bucket.{b_res_name}.arn",
+            }
+            if b_lit_name:
+                expected_refs.add(f'"{b_lit_name}"')
+                expected_refs.add(b_lit_name)
+            if not any(ref in covered_refs for ref in expected_refs):
+                collector.add(
+                    domain="iac_encryption_infra",
+                    prefix="IAC",
+                    control_tags=["public_access_bucket_uncovered"],
+                    summary=f"S3 bucket `aws_s3_bucket.{b_res_name}` has no matching complete `aws_s3_bucket_public_access_block`.",
+                    signal="warning",
+                    file_path=b_rel,
+                    line_start=b_start,
+                    line_end=b_end,
+                    file_sha256=b_sha,
+                    lines=b_lines,
+                    metadata={"resource": f"aws_s3_bucket.{b_res_name}"},
+                    context=0,
+                )
+
+    # Compute deterministic manifest SHA-256 over raw filesystem-encoded paths (A-5: identical for UTF-8, safe for non-UTF-8)
+    manifest_bytes = b"\n".join(raw_p + b":" + h.encode("ascii") for raw_p, h in sorted(manifest_raw_entries))
+    manifest_sha256 = _sha256_bytes(manifest_bytes)
+
+    # A-7 / D17: Truncated lines or unreadable files halt secret-absence claims (AP-04)
+    if truncated_lines_count > 0 or unreadable_files:
+        collector.add(
+            domain="iac_encryption_infra",
+            prefix="SEC",
+            control_tags=["scan_coverage_incomplete_for_secrets"],
+            summary=(
+                f"Incomplete secret scan coverage ({truncated_lines_count} truncated line(s) >{max_line_chars} chars "
+                f"across {truncated_files_count} file(s), {len(unreadable_files)} unreadable file(s)); AP-04 halted."
+            ),
+            signal="warning",
+            file_path="",
+            line_start=0,
+            line_end=0,
+            file_sha256=manifest_sha256,
+            lines=[],
+            metadata={
+                "scan_level": True,
+                "truncated_lines_count": truncated_lines_count,
+                "truncated_files_count": truncated_files_count,
+                "unreadable_files_count": len(unreadable_files),
+            },
+            context=0,
+            snippet_override="",
+        )
 
     # Scan-level negative finding (reference only; AP-09 always halts for human review):
     # omitted if any file failed to parse or had incomplete execution analysis
@@ -3722,7 +5786,7 @@ def scan_repository(
         facts_by_domain[f.domain] = facts_by_domain.get(f.domain, 0) + 1
 
     return ScanResult(
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         tool={
             "name": "aegis-prep",
             "version": __version__,
@@ -3731,7 +5795,7 @@ def scan_repository(
         },
         scanned_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         repository={
-            "name": root.name,
+            "name": _sanitize_utf8(root.name),
             "git_commit": git_commit,
             "git_branch": git_branch,
             "git_dirty": git_dirty,
@@ -3746,6 +5810,7 @@ def scan_repository(
             "total_facts": len(collector.facts),
             "facts_by_domain": facts_by_domain,
             "subprocessors_count": len(unique_subprocessors),
+            "unclassified_manifest_packages_count": len(unclassified_manifest_pkgs),
             "total_redactions_applied": collector.total_redactions,
             "hardcoded_secrets_detected": total_hardcoded_secrets,
             "dangerous_exec_detected": total_dangerous_exec,
@@ -3758,5 +5823,11 @@ def scan_repository(
             "skipped_non_regular_files_count": skipped_non_regular_files,
             "parse_failed_files_count": len(parse_failed_files),
             "parse_failed_files": parse_failed_files[:20],
+            "truncated_lines_count": truncated_lines_count,
+            "truncated_files_count": truncated_files_count,
+            "unreadable_files_count": len(unreadable_files),
+            "unreadable_files": unreadable_files[:20],
+            "excluded_dirs_count": excluded_dirs_count,
+            "excluded_dir_names": sorted(excluded_dir_names)[:20],
         },
     )

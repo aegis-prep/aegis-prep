@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import os
+import stat
 import sys
+import tempfile
 from pathlib import Path
 from typing import Sequence
 
@@ -91,6 +95,61 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _sanitize_utf8_text(text: str) -> str:
+    """Replace any lone surrogates so UTF-8 encoding never raises UnicodeEncodeError (A-5)."""
+    try:
+        text.encode("utf-8")
+        return text
+    except UnicodeEncodeError:
+        return text.encode("utf-8", errors="backslashreplace").decode("utf-8", errors="replace")
+
+
+def _check_not_symlink(path: Path, label: str) -> None:
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"Refusing to write {label} through symlink: {path}")
+
+
+def _atomic_write_pair(
+    output_path: Path,
+    facts_path: Path,
+    facts_bytes: bytes,
+    html_path: Path,
+    html_bytes: bytes,
+) -> None:
+    """Write both output files via temp files in output_path and replace atomically after symlink re-check (A-6)."""
+    _check_not_symlink(facts_path, "scan_facts.json")
+    _check_not_symlink(html_path, "evidence_room_report.html")
+
+    tmp_facts: Path | None = None
+    tmp_html: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=output_path, prefix=".aegis_facts_", suffix=".tmp", delete=False) as tf1:
+            tf1.write(facts_bytes)
+            tf1.flush()
+            tmp_facts = Path(tf1.name)
+        with tempfile.NamedTemporaryFile(dir=output_path, prefix=".aegis_html_", suffix=".tmp", delete=False) as tf2:
+            tf2.write(html_bytes)
+            tf2.flush()
+            tmp_html = Path(tf2.name)
+        _check_not_symlink(facts_path, "scan_facts.json")
+        _check_not_symlink(html_path, "evidence_room_report.html")
+        os.replace(tmp_facts, facts_path)
+        tmp_facts = None
+        os.replace(tmp_html, html_path)
+        tmp_html = None
+    finally:
+        for leftover in (tmp_facts, tmp_html):
+            if leftover is not None:
+                try:
+                    leftover.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+
 def run_scan(
     repo: str | Path,
     questions_csv: str | Path | None,
@@ -104,17 +163,31 @@ def run_scan(
 ) -> dict[str, object]:
     """Execute the full offline scan -> match -> emit pipeline and return summary metadata."""
     _ = offline
-    output_path = Path(out_dir).resolve()
+    repo_root = Path(repo).resolve()
+    raw_out = Path(out_dir)
+
+    # A-6: Refuse --out if it is a symlink located inside the target repository
+    try:
+        out_lstat = os.lstat(raw_out)
+        if stat.S_ISLNK(out_lstat.st_mode):
+            parent_res = raw_out.parent.resolve()
+            if parent_res == repo_root or repo_root in parent_res.parents:
+                raise ValueError(f"Refusing to use symlink output directory inside target repository: {raw_out}")
+    except FileNotFoundError:
+        pass
+
+    output_path = raw_out.resolve()
     facts_path = output_path / "scan_facts.json"
     html_path = output_path / "evidence_room_report.html"
+    _check_not_symlink(facts_path, "scan_facts.json")
+    _check_not_symlink(html_path, "evidence_room_report.html")
+
     scan_result = scan_repository(repo, trust_git=trust_git, exclude_paths=(facts_path, html_path))
     questions = load_questions(questions_csv)
 
     evaluated = match_questionnaire(questions, scan_result, offline=True)
 
-    output_path.mkdir(parents=True, exist_ok=True)
-
-    # Persist scan_facts.json (omits redacted_snippet and non-cited file_hashes by default)
+    # Prepare both payloads in memory before touching disk (A-5 & A-6)
     payload = scan_result.to_dict(include_snippets=include_snippets, full_manifest=full_manifest)
     payload["tool"]["include_snippets"] = include_snippets
     payload["tool"]["source_snippets_embedded"] = include_snippets
@@ -126,15 +199,21 @@ def run_scan(
         "offline_mode": True,
         "results": [q.to_dict(include_snippets=include_snippets) for q in evaluated],
     }
-    facts_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    facts_text = _sanitize_utf8_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    facts_bytes = facts_text.encode("utf-8")
 
-    html_content = build_html_report(
-        scan_result,
-        evaluated,
-        include_snippets=include_snippets,
-        demo_disclaimer=demo_disclaimer,
+    html_content = _sanitize_utf8_text(
+        build_html_report(
+            scan_result,
+            evaluated,
+            include_snippets=include_snippets,
+            demo_disclaimer=demo_disclaimer,
+        )
     )
-    html_path.write_text(html_content, encoding="utf-8")
+    html_bytes = html_content.encode("utf-8")
+
+    output_path.mkdir(parents=True, exist_ok=True)
+    _atomic_write_pair(output_path, facts_path, facts_bytes, html_path, html_bytes)
 
     pattern_found = sum(1 for q in evaluated if q.status == "PATTERN_FOUND")
     andon = len(evaluated) - pattern_found
@@ -177,7 +256,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 trust_git=args.trust_git,
                 full_manifest=args.full_manifest,
             )
-        except (FileNotFoundError, ValueError, OSError) as exc:
+        except (FileNotFoundError, ValueError, OSError, csv.Error) as exc:
             print(f"[Aegis-Prep] Error: {exc}", file=sys.stderr)
             return 3
         print("[Aegis-Prep] Mode: OFFLINE DETERMINISTIC")

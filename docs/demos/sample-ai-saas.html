@@ -1124,7 +1124,7 @@
 </head>
 <body class="mode-facts-only">
   <div class="container">
-    <div class="demo-disclaimer" role="note">Self-authored synthetic fixture for demonstration purposes. Heuristic static pattern scan — not a security assessment.</div>
+    <div class="demo-disclaimer" role="note">Synthetic reference fixture authored for Aegis-Prep. Heuristic static pattern scan. Not a security assessment.</div>
     <header class="hero">
       <div class="hero-top">
         <div class="brand-row">
@@ -1162,7 +1162,7 @@
         </div>
         <div class="meta-cell">
           <div class="meta-label">Scanned At (UTC)</div>
-          <div class="meta-value">2026-12-26T09:36:21Z · 8 files</div>
+          <div class="meta-value">2026-12-26T12:53:47Z · 8 files</div>
         </div>
         <div class="meta-cell">
           <div class="meta-label">SHA-256 Manifest</div>
@@ -1188,7 +1188,10 @@
         <span>Skipped (&gt;2 MiB): 0</span>
         <span>Skipped (binary): 0</span>
         <span>Skipped (UTF-16): 0</span>
-        <span>Parse failed (Python): 0</span>
+        <span>Parse failed: 0</span>
+        <span>Truncated lines (&gt;20k chars): 0</span>
+        <span>Unreadable files: 0</span>
+        <span>Excluded dirs: 0</span>
         <span>Git tracking not checked (run with --trust-git)</span>
       </div>
     </section>
@@ -1239,7 +1242,7 @@
             <div class="kpi-lbl">ACTION REQUIRED (ANDON STOP)</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num sky">30</div>
+            <div class="kpi-num sky">32</div>
             <div class="kpi-lbl">Extracted AST / IaC Facts</div>
           </div>
           <div class="kpi-card">
@@ -1247,7 +1250,7 @@
             <div class="kpi-lbl">Detected third-party SDKs</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num">3</div>
+            <div class="kpi-num">4</div>
             <div class="kpi-lbl">Secret Tokens Auto-Redacted</div>
           </div>
         </div>
@@ -1335,7 +1338,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-01 ai &amp; llm governance does the application disable upstream llm provider training and opt out of data storage/retention on inference calls? [human action required] data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. related code signals (for human review only): `app/llm_client.py:16-18` (fact-llm-001), `app/llm_client.py:24-28` (fact-llm-002), `app/llm_client.py:33-35` (fact-llm-003), `app/llm_client.py:40-44` (fact-llm-004), +1 additional citation. llm_zdr_opt_out app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-004 fact-llm-005">
+                     data-search="ap-01 ai &amp; llm governance does the application disable upstream llm provider training and opt out of data storage/retention on inference calls? [human action required] data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. related code signals (for human review only): `app/llm_client.py:9` (fact-llm-001), `app/llm_client.py:11` (fact-llm-002), `app/llm_client.py:16-18` (fact-llm-003), `app/llm_client.py:24-28` (fact-llm-004), +3 additional citations. llm_zdr_opt_out app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-004 fact-llm-005 fact-llm-006 fact-llm-007">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-01</span>
@@ -1348,9 +1351,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `app/llm_client.py:16-18` (FACT-LLM-001), `app/llm_client.py:24-28` (FACT-LLM-002), `app/llm_client.py:33-35` (FACT-LLM-003), `app/llm_client.py:40-44` (FACT-LLM-004), +1 additional citation.">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `app/llm_client.py:9` (FACT-LLM-001), `app/llm_client.py:11` (FACT-LLM-002), `app/llm_client.py:16-18` (FACT-LLM-003), `app/llm_client.py:24-28` (FACT-LLM-004), +3 additional citations.">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): <code class="inline-code">app/llm_client.py:16-18</code> (FACT-LLM-001), <code class="inline-code">app/llm_client.py:24-28</code> (FACT-LLM-002), <code class="inline-code">app/llm_client.py:33-35</code> (FACT-LLM-003), <code class="inline-code">app/llm_client.py:40-44</code> (FACT-LLM-004), +1 additional citation.</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): <code class="inline-code">app/llm_client.py:9</code> (FACT-LLM-001), <code class="inline-code">app/llm_client.py:11</code> (FACT-LLM-002), <code class="inline-code">app/llm_client.py:16-18</code> (FACT-LLM-003), <code class="inline-code">app/llm_client.py:24-28</code> (FACT-LLM-004), +3 additional citations.</p>
               </div>
               
             <div class="andon-box">
@@ -1360,12 +1363,42 @@
             
               
             <div class="evidence-block">
-              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (5)</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (7)</div>
               
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
                       <span class="fact-id">FACT-LLM-001</span>
+                      <span class="file-loc">app/llm_client.py:9</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 65569e10d7493b516b73619257c266f46e2eaab25dcc3718a7b09f08f982ccea">file:65569e10d749</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">anthropic</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-002</span>
+                      <span class="file-loc">app/llm_client.py:11</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 65569e10d7493b516b73619257c266f46e2eaab25dcc3718a7b09f08f982ccea">file:65569e10d749</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-003</span>
                       <span class="file-loc">app/llm_client.py:16-18</span>
                       
                     </div>
@@ -1380,7 +1413,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-002</span>
+                      <span class="fact-id">FACT-LLM-004</span>
                       <span class="file-loc">app/llm_client.py:24-28</span>
                       
                     </div>
@@ -1395,7 +1428,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-003</span>
+                      <span class="fact-id">FACT-LLM-005</span>
                       <span class="file-loc">app/llm_client.py:33-35</span>
                       
                     </div>
@@ -1410,9 +1443,9 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-004</span>
+                      <span class="fact-id">FACT-LLM-006</span>
                       <span class="file-loc">app/llm_client.py:40-44</span>
-                      
+                      <span class="redaction-pill">1 secret(s) redacted</span>
                     </div>
                     <div class="hash-meta">
                       <span title="File SHA-256: 65569e10d7493b516b73619257c266f46e2eaab25dcc3718a7b09f08f982ccea">file:65569e10d749</span> 
@@ -1425,7 +1458,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-005</span>
+                      <span class="fact-id">FACT-LLM-007</span>
                       <span class="file-loc">app/llm_client.py:49</span>
                       
                     </div>
@@ -1444,7 +1477,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-02 ai &amp; llm governance are llm api calls routed through enterprise-managed cloud ai endpoints (such as aws bedrock, google cloud vertex ai, or azure openai)? [human action required] mixed llm routing detected: direct commercial/custom llm clients or direct llm http api endpoints coexist alongside cloud ai sdks; static code cannot confirm all traffic uses managed cloud endpoints. flagged evidence: `app/llm_client.py:16-18` (fact-llm-001), `app/llm_client.py:33-35` (fact-llm-003). llm_enterprise_endpoint app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py fact-llm-001 fact-llm-003 fact-llm-004 fact-llm-005">
+                     data-search="ap-02 ai &amp; llm governance are llm api calls routed through enterprise-managed cloud ai endpoints (such as aws bedrock, google cloud vertex ai, or azure openai)? [human action required] mixed llm routing detected: direct commercial/custom llm sdk imports/clients, direct llm http api endpoints, or python ast parse failures block static confirmation. flagged evidence: `app/llm_client.py:9` (fact-llm-001), `app/llm_client.py:11` (fact-llm-002), `app/llm_client.py:16-18` (fact-llm-003), `app/llm_client.py:33-35` (fact-llm-005). llm_enterprise_endpoint app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py app/llm_client.py fact-llm-001 fact-llm-002 fact-llm-003 fact-llm-005 fact-llm-006 fact-llm-007">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-02</span>
@@ -1457,9 +1490,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints. Flagged evidence: `app/llm_client.py:16-18` (FACT-LLM-001), `app/llm_client.py:33-35` (FACT-LLM-003).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation. Flagged evidence: `app/llm_client.py:9` (FACT-LLM-001), `app/llm_client.py:11` (FACT-LLM-002), `app/llm_client.py:16-18` (FACT-LLM-003), `app/llm_client.py:33-35` (FACT-LLM-005).">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints. Flagged evidence: <code class="inline-code">app/llm_client.py:16-18</code> (FACT-LLM-001), <code class="inline-code">app/llm_client.py:33-35</code> (FACT-LLM-003).</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation. Flagged evidence: <code class="inline-code">app/llm_client.py:9</code> (FACT-LLM-001), <code class="inline-code">app/llm_client.py:11</code> (FACT-LLM-002), <code class="inline-code">app/llm_client.py:16-18</code> (FACT-LLM-003), <code class="inline-code">app/llm_client.py:33-35</code> (FACT-LLM-005).</p>
               </div>
               
             <div class="andon-box">
@@ -1469,12 +1502,42 @@
             
               
             <div class="evidence-block">
-              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (4)</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (6)</div>
               
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
                       <span class="fact-id">FACT-LLM-001</span>
+                      <span class="file-loc">app/llm_client.py:9</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 65569e10d7493b516b73619257c266f46e2eaab25dcc3718a7b09f08f982ccea">file:65569e10d749</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">anthropic</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-002</span>
+                      <span class="file-loc">app/llm_client.py:11</span>
+                      
+                    </div>
+                    <div class="hash-meta">
+                      <span title="File SHA-256: 65569e10d7493b516b73619257c266f46e2eaab25dcc3718a7b09f08f982ccea">file:65569e10d749</span> 
+                    </div>
+                  </div>
+                  <div class="ast-summary">Commercial LLM SDK package <code class="inline-code">openai</code> imported in production code.</div>
+                  
+                </div>
+                
+                <div class="citation-item sig-info">
+                  <div class="citation-head">
+                    <div class="citation-left">
+                      <span class="fact-id">FACT-LLM-003</span>
                       <span class="file-loc">app/llm_client.py:16-18</span>
                       
                     </div>
@@ -1489,7 +1552,7 @@
                 <div class="citation-item sig-info">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-003</span>
+                      <span class="fact-id">FACT-LLM-005</span>
                       <span class="file-loc">app/llm_client.py:33-35</span>
                       
                     </div>
@@ -1504,9 +1567,9 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-004</span>
+                      <span class="fact-id">FACT-LLM-006</span>
                       <span class="file-loc">app/llm_client.py:40-44</span>
-                      
+                      <span class="redaction-pill">1 secret(s) redacted</span>
                     </div>
                     <div class="hash-meta">
                       <span title="File SHA-256: 65569e10d7493b516b73619257c266f46e2eaab25dcc3718a7b09f08f982ccea">file:65569e10d749</span> 
@@ -1519,7 +1582,7 @@
                 <div class="citation-item sig-positive">
                   <div class="citation-head">
                     <div class="citation-left">
-                      <span class="fact-id">FACT-LLM-005</span>
+                      <span class="fact-id">FACT-LLM-007</span>
                       <span class="file-loc">app/llm_client.py:49</span>
                       
                     </div>
@@ -1538,7 +1601,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-03 ai &amp; llm governance do you maintain an accurate inventory of third-party ai, cloud, database, and observability sdks integrated into the codebase? third-party ai, cloud, database, and observability sdk package entries were detected in supported repository dependency manifests (known-sdk catalog only). identified 10 external vendor(s) (amazon web services (aws), anthropic, google cloud / gemini, model context protocol sdk, openai, postgresql, sentry, stripe (+2 more)) across 2 dependency manifest(s) (known-sdk catalog only). pattern at `package.json:6-8` (fact-sub-001), `requirements.txt:4-10` (fact-sub-002). subprocessor_inventory package.json requirements.txt fact-sub-001 fact-sub-002">
+                     data-search="ap-03 ai &amp; llm governance do you maintain an accurate inventory of third-party ai, cloud, database, and observability sdks integrated into the codebase? third-party ai, cloud, database, and observability sdk package entries were detected in supported repository dependency manifests (known-sdk catalog only). identified 10 external vendor(s) (amazon web services (aws), anthropic, google cloud / gemini, model context protocol sdk, openai, postgresql, sentry, stripe (+2 more)) across 2 dependency manifest(s) (known-sdk catalog only). matched 10 known-sdk catalog entry/entries; 3 other third-party package(s) in manifests are not classified. pattern at `package.json:6-8` (fact-sub-001), `requirements.txt:4-10` (fact-sub-002). subprocessor_inventory package.json requirements.txt fact-sub-001 fact-sub-002">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-03</span>
@@ -1551,9 +1614,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only). Identified 10 external vendor(s) (Amazon Web Services (AWS), Anthropic, Google Cloud / Gemini, Model Context Protocol SDK, OpenAI, PostgreSQL, Sentry, Stripe (+2 more)) across 2 dependency manifest(s) (known-SDK catalog only). Pattern at `package.json:6-8` (FACT-SUB-001), `requirements.txt:4-10` (FACT-SUB-002).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only). Identified 10 external vendor(s) (Amazon Web Services (AWS), Anthropic, Google Cloud / Gemini, Model Context Protocol SDK, OpenAI, PostgreSQL, Sentry, Stripe (+2 more)) across 2 dependency manifest(s) (known-SDK catalog only). Matched 10 known-SDK catalog entry/entries; 3 other third-party package(s) in manifests are not classified. Pattern at `package.json:6-8` (FACT-SUB-001), `requirements.txt:4-10` (FACT-SUB-002).">Copy Response</button>
                 </div>
-                <p class="answer-text">Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only). Identified 10 external vendor(s) (Amazon Web Services (AWS), Anthropic, Google Cloud / Gemini, Model Context Protocol SDK, OpenAI, PostgreSQL, Sentry, Stripe (+2 more)) across 2 dependency manifest(s) (known-SDK catalog only). Pattern at <code class="inline-code">package.json:6-8</code> (FACT-SUB-001), <code class="inline-code">requirements.txt:4-10</code> (FACT-SUB-002).</p>
+                <p class="answer-text">Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only). Identified 10 external vendor(s) (Amazon Web Services (AWS), Anthropic, Google Cloud / Gemini, Model Context Protocol SDK, OpenAI, PostgreSQL, Sentry, Stripe (+2 more)) across 2 dependency manifest(s) (known-SDK catalog only). Matched 10 known-SDK catalog entry/entries; 3 other third-party package(s) in manifests are not classified. Pattern at <code class="inline-code">package.json:6-8</code> (FACT-SUB-001), <code class="inline-code">requirements.txt:4-10</code> (FACT-SUB-002).</p>
               </div>
               
               
@@ -1597,7 +1660,7 @@
             <article class="q-card status-andon"
                      data-status="ANDON_STOP"
                      data-category="AI &amp; LLM Governance"
-                     data-search="ap-04 ai &amp; llm governance are llm provider api keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code? [human action required] hardcoded credential/api key pattern(s) were detected in the repository and automatically redacted. halted by jidoka andon stop. flagged evidence: `app/legacy_debug.py:5` (fact-sec-001). secret_hygiene app/legacy_debug.py fact-sec-001">
+                     data-search="ap-04 ai &amp; llm governance are llm provider api keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code? [human action required] potential hardcoded credential/api key pattern detected in scanned files. flagged evidence: `app/legacy_debug.py:5` (fact-sec-001). secret_hygiene app/legacy_debug.py fact-sec-001">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-04</span>
@@ -1610,9 +1673,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Hardcoded credential/API key pattern(s) were detected in the repository and automatically redacted. Halted by Jidoka Andon Stop. Flagged evidence: `app/legacy_debug.py:5` (FACT-SEC-001).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="[HUMAN ACTION REQUIRED] Potential hardcoded credential/API key pattern detected in scanned files. Flagged evidence: `app/legacy_debug.py:5` (FACT-SEC-001).">Copy Response</button>
                 </div>
-                <p class="answer-text">[HUMAN ACTION REQUIRED] Hardcoded credential/API key pattern(s) were detected in the repository and automatically redacted. Halted by Jidoka Andon Stop. Flagged evidence: <code class="inline-code">app/legacy_debug.py:5</code> (FACT-SEC-001).</p>
+                <p class="answer-text">[HUMAN ACTION REQUIRED] Potential hardcoded credential/API key pattern detected in scanned files. Flagged evidence: <code class="inline-code">app/legacy_debug.py:5</code> (FACT-SEC-001).</p>
               </div>
               
             <div class="andon-box">
@@ -1881,7 +1944,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Data Protection &amp; Encryption"
-                     data-search="ap-11 data protection &amp; encryption is customer data encrypted at rest using kms-managed encryption keys (aes-256 / cloud kms)? kms-backed storage and/or database encryption-at-rest patterns were detected in terraform resource definitions. provisioned controls: s3 server-side encryption (aws:kms), managed database storage encryption. pattern at `infra/main.tf:9-17` (fact-iac-002), `infra/main.tf:47-54` (fact-iac-004). encryption_at_rest_kms infra/main.tf infra/main.tf fact-iac-002 fact-iac-004">
+                     data-search="ap-11 data protection &amp; encryption is customer data encrypted at rest using kms-managed encryption keys (aes-256 / cloud kms)? kms-backed storage and/or database encryption-at-rest patterns were detected across all checked terraform resource definitions. provisioned controls (2 of 2 detected resource(s)): s3 server-side encryption (aws:kms), managed database storage encryption. pattern at `infra/main.tf:9-17` (fact-iac-002), `infra/main.tf:47-54` (fact-iac-004). encryption_at_rest_kms infra/main.tf infra/main.tf fact-iac-002 fact-iac-004">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-11</span>
@@ -1894,9 +1957,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="KMS-backed storage and/or database encryption-at-rest patterns were detected in Terraform resource definitions. Provisioned controls: S3 server-side encryption (aws:kms), managed database storage encryption. Pattern at `infra/main.tf:9-17` (FACT-IAC-002), `infra/main.tf:47-54` (FACT-IAC-004).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="KMS-backed storage and/or database encryption-at-rest patterns were detected across all checked Terraform resource definitions. Provisioned controls (2 of 2 detected resource(s)): S3 server-side encryption (aws:kms), managed database storage encryption. Pattern at `infra/main.tf:9-17` (FACT-IAC-002), `infra/main.tf:47-54` (FACT-IAC-004).">Copy Response</button>
                 </div>
-                <p class="answer-text">KMS-backed storage and/or database encryption-at-rest patterns were detected in Terraform resource definitions. Provisioned controls: S3 server-side encryption (aws:kms), managed database storage encryption. Pattern at <code class="inline-code">infra/main.tf:9-17</code> (FACT-IAC-002), <code class="inline-code">infra/main.tf:47-54</code> (FACT-IAC-004).</p>
+                <p class="answer-text">KMS-backed storage and/or database encryption-at-rest patterns were detected across all checked Terraform resource definitions. Provisioned controls (2 of 2 detected resource(s)): S3 server-side encryption (aws:kms), managed database storage encryption. Pattern at <code class="inline-code">infra/main.tf:9-17</code> (FACT-IAC-002), <code class="inline-code">infra/main.tf:47-54</code> (FACT-IAC-004).</p>
               </div>
               
               
@@ -1940,7 +2003,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Data Protection &amp; Encryption"
-                     data-search="ap-12 data protection &amp; encryption is automatic annual cryptographic key rotation enabled on kms keys used for customer data? `enable_key_rotation = true` (or `rotation_period`) was detected on all scanned kms key resources in iac. `enable_key_rotation = true` found on `aws_kms_key.customer_data`. pattern at `infra/main.tf:3-7` (fact-iac-001). kms_key_rotation infra/main.tf fact-iac-001">
+                     data-search="ap-12 data protection &amp; encryption is automatic annual cryptographic key rotation enabled on kms keys used for customer data? `enable_key_rotation = true` (or annual `rotation_period`) was detected on all scanned kms key resources in iac. annual key rotation found on 1 of 1 detected kms key(s) (`aws_kms_key.customer_data`). pattern at `infra/main.tf:3-7` (fact-iac-001). kms_key_rotation infra/main.tf fact-iac-001">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-12</span>
@@ -1953,9 +2016,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="`enable_key_rotation = true` (or `rotation_period`) was detected on all scanned KMS key resources in IaC. `enable_key_rotation = true` found on `aws_kms_key.customer_data`. Pattern at `infra/main.tf:3-7` (FACT-IAC-001).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="`enable_key_rotation = true` (or annual `rotation_period`) was detected on all scanned KMS key resources in IaC. Annual key rotation found on 1 of 1 detected KMS key(s) (`aws_kms_key.customer_data`). Pattern at `infra/main.tf:3-7` (FACT-IAC-001).">Copy Response</button>
                 </div>
-                <p class="answer-text"><code class="inline-code">enable_key_rotation = true</code> (or <code class="inline-code">rotation_period</code>) was detected on all scanned KMS key resources in IaC. <code class="inline-code">enable_key_rotation = true</code> found on <code class="inline-code">aws_kms_key.customer_data</code>. Pattern at <code class="inline-code">infra/main.tf:3-7</code> (FACT-IAC-001).</p>
+                <p class="answer-text"><code class="inline-code">enable_key_rotation = true</code> (or annual <code class="inline-code">rotation_period</code>) was detected on all scanned KMS key resources in IaC. Annual key rotation found on 1 of 1 detected KMS key(s) (<code class="inline-code">aws_kms_key.customer_data</code>). Pattern at <code class="inline-code">infra/main.tf:3-7</code> (FACT-IAC-001).</p>
               </div>
               
               
@@ -1973,7 +2036,7 @@
                       <span title="File SHA-256: 4e16aa2ce1e694309ab992daf00e632391182f7bfce55a5199ba53790999a00b">file:4e16aa2ce1e6</span> 
                     </div>
                   </div>
-                  <div class="ast-summary">Cloud KMS key resource <code class="inline-code">aws_kms_key.customer_data</code> defined. <code class="inline-code">enable_key_rotation = true</code> (or <code class="inline-code">rotation_period</code>) detected.</div>
+                  <div class="ast-summary">Cloud KMS key resource <code class="inline-code">aws_kms_key.customer_data</code> defined. <code class="inline-code">enable_key_rotation = true</code> detected.</div>
                   
                 </div>
                 
@@ -1984,7 +2047,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Data Protection &amp; Encryption"
-                     data-search="ap-13 data protection &amp; encryption is all data in transit encrypted using tls 1.2 or tls 1.3 with https enforcement? tls 1.2/1.3 policy or https/hsts configuration patterns were detected in iac and/or application code. detected: `httpsredirectmiddleware`, `strict-transport-security`, `elbsecuritypolicy-tls13-1-2-2021-06`. pattern at `app/main.py:17` (fact-tls-001), `app/main.py:26` (fact-tls-002), `infra/main.tf:34-39` (fact-tls-003). encryption_in_transit_tls app/main.py app/main.py infra/main.tf fact-tls-001 fact-tls-002 fact-tls-003">
+                     data-search="ap-13 data protection &amp; encryption is all data in transit encrypted using tls 1.2 or tls 1.3 with https enforcement? tls 1.2/1.3 policy or https/hsts configuration patterns were detected in iac and/or application code. detected (3 of 3 checked tls control(s)): `fastapi.middleware.httpsredirect.httpsredirectmiddleware`, `strict-transport-security`, `elbsecuritypolicy-tls13-1-2-2021-06`. pattern at `app/main.py:17` (fact-tls-001), `app/main.py:26` (fact-tls-002), `infra/main.tf:34-39` (fact-tls-003). encryption_in_transit_tls app/main.py app/main.py infra/main.tf fact-tls-001 fact-tls-002 fact-tls-003">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-13</span>
@@ -1997,9 +2060,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code. Detected: `HTTPSRedirectMiddleware`, `Strict-Transport-Security`, `ELBSecurityPolicy-TLS13-1-2-2021-06`. Pattern at `app/main.py:17` (FACT-TLS-001), `app/main.py:26` (FACT-TLS-002), `infra/main.tf:34-39` (FACT-TLS-003).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code. Detected (3 of 3 checked TLS control(s)): `fastapi.middleware.httpsredirect.HTTPSRedirectMiddleware`, `Strict-Transport-Security`, `ELBSecurityPolicy-TLS13-1-2-2021-06`. Pattern at `app/main.py:17` (FACT-TLS-001), `app/main.py:26` (FACT-TLS-002), `infra/main.tf:34-39` (FACT-TLS-003).">Copy Response</button>
                 </div>
-                <p class="answer-text">TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code. Detected: <code class="inline-code">HTTPSRedirectMiddleware</code>, <code class="inline-code">Strict-Transport-Security</code>, <code class="inline-code">ELBSecurityPolicy-TLS13-1-2-2021-06</code>. Pattern at <code class="inline-code">app/main.py:17</code> (FACT-TLS-001), <code class="inline-code">app/main.py:26</code> (FACT-TLS-002), <code class="inline-code">infra/main.tf:34-39</code> (FACT-TLS-003).</p>
+                <p class="answer-text">TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code. Detected (3 of 3 checked TLS control(s)): <code class="inline-code">fastapi.middleware.httpsredirect.HTTPSRedirectMiddleware</code>, <code class="inline-code">Strict-Transport-Security</code>, <code class="inline-code">ELBSecurityPolicy-TLS13-1-2-2021-06</code>. Pattern at <code class="inline-code">app/main.py:17</code> (FACT-TLS-001), <code class="inline-code">app/main.py:26</code> (FACT-TLS-002), <code class="inline-code">infra/main.tf:34-39</code> (FACT-TLS-003).</p>
               </div>
               
               
@@ -2032,7 +2095,7 @@
                       <span title="File SHA-256: 1b37faf24c4c4d407d0e889aaf039dc3354e0f0ba52c0959e8f3301e471271b4">file:1b37faf24c4c</span> 
                     </div>
                   </div>
-                  <div class="ast-summary">HTTP Strict-Transport-Security (HSTS) header string referenced in executable code.</div>
+                  <div class="ast-summary">HTTP Strict-Transport-Security (HSTS) header configured with positive <code class="inline-code">max-age</code> directive.</div>
                   
                 </div>
                 
@@ -2047,7 +2110,7 @@
                       <span title="File SHA-256: 4e16aa2ce1e694309ab992daf00e632391182f7bfce55a5199ba53790999a00b">file:4e16aa2ce1e6</span> 
                     </div>
                   </div>
-                  <div class="ast-summary">Infrastructure TLS policy enforced on <code class="inline-code">aws_lb_listener.https_api</code> (<code class="inline-code">ELBSecurityPolicy-TLS13-1-2-2021-06</code>).</div>
+                  <div class="ast-summary">Infrastructure TLS policy configured on <code class="inline-code">aws_lb_listener.https_api</code> (<code class="inline-code">ELBSecurityPolicy-TLS13-1-2-2021-06</code>).</div>
                   
                 </div>
                 
@@ -2058,7 +2121,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Data Protection &amp; Encryption"
-                     data-search="ap-14 data protection &amp; encryption are cloud object storage buckets protected by public access block policies preventing accidental public exposure? all four `aws_s3_bucket_public_access_block` flags were detected as `true` in terraform resource definitions. all 4 public-access block flags enabled on 1 storage policy resource(s). pattern at `infra/main.tf:19-25` (fact-iac-003). public_storage_block infra/main.tf fact-iac-003">
+                     data-search="ap-14 data protection &amp; encryption are cloud object storage buckets protected by public access block policies preventing accidental public exposure? all four `aws_s3_bucket_public_access_block` flags were detected as `true` for all checked s3 buckets in terraform. all 4 public-access block flags enabled on 1 of 1 detected storage policy resource(s). pattern at `infra/main.tf:19-25` (fact-iac-003). public_storage_block infra/main.tf fact-iac-003">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-14</span>
@@ -2071,9 +2134,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="All four `aws_s3_bucket_public_access_block` flags were detected as `true` in Terraform resource definitions. All 4 public-access block flags enabled on 1 storage policy resource(s). Pattern at `infra/main.tf:19-25` (FACT-IAC-003).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="All four `aws_s3_bucket_public_access_block` flags were detected as `true` for all checked S3 buckets in Terraform. All 4 public-access block flags enabled on 1 of 1 detected storage policy resource(s). Pattern at `infra/main.tf:19-25` (FACT-IAC-003).">Copy Response</button>
                 </div>
-                <p class="answer-text">All four <code class="inline-code">aws_s3_bucket_public_access_block</code> flags were detected as <code class="inline-code">true</code> in Terraform resource definitions. All 4 public-access block flags enabled on 1 storage policy resource(s). Pattern at <code class="inline-code">infra/main.tf:19-25</code> (FACT-IAC-003).</p>
+                <p class="answer-text">All four <code class="inline-code">aws_s3_bucket_public_access_block</code> flags were detected as <code class="inline-code">true</code> for all checked S3 buckets in Terraform. All 4 public-access block flags enabled on 1 of 1 detected storage policy resource(s). Pattern at <code class="inline-code">infra/main.tf:19-25</code> (FACT-IAC-003).</p>
               </div>
               
               
@@ -2091,7 +2154,7 @@
                       <span title="File SHA-256: 4e16aa2ce1e694309ab992daf00e632391182f7bfce55a5199ba53790999a00b">file:4e16aa2ce1e6</span> 
                     </div>
                   </div>
-                  <div class="ast-summary">S3 Public Access Block <code class="inline-code">tenant_docs</code> enforces all 4 public-access restrictions.</div>
+                  <div class="ast-summary">S3 Public Access Block <code class="inline-code">tenant_docs</code> sets all 4 public-access restriction flags to <code class="inline-code">true</code>.</div>
                   
                 </div>
                 
@@ -2102,7 +2165,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Infrastructure &amp; Containers"
-                     data-search="ap-17 infrastructure &amp; containers do production containers execute as a non-root os user inside the dockerfile? non-root final-stage `user` directives were detected in scanned dockerfiles. final-stage user is non-root (`user appuser`) across 1 dockerfile(s). pattern at `dockerfile:13` (fact-inf-003). container_non_root dockerfile fact-inf-003">
+                     data-search="ap-17 infrastructure &amp; containers do production containers execute as a non-root os user inside the dockerfile? non-root final-stage `user` directives were detected in scanned dockerfiles. final-stage user is non-root (`user appuser`) across 1 of 1 dockerfile(s). pattern at `dockerfile:13` (fact-inf-003). container_non_root dockerfile fact-inf-003">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-17</span>
@@ -2115,9 +2178,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="Non-root final-stage `USER` directives were detected in scanned Dockerfiles. Final-stage USER is non-root (`USER appuser`) across 1 Dockerfile(s). Pattern at `Dockerfile:13` (FACT-INF-003).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="Non-root final-stage `USER` directives were detected in scanned Dockerfiles. Final-stage USER is non-root (`USER appuser`) across 1 of 1 Dockerfile(s). Pattern at `Dockerfile:13` (FACT-INF-003).">Copy Response</button>
                 </div>
-                <p class="answer-text">Non-root final-stage <code class="inline-code">USER</code> directives were detected in scanned Dockerfiles. Final-stage USER is non-root (<code class="inline-code">USER appuser</code>) across 1 Dockerfile(s). Pattern at <code class="inline-code">Dockerfile:13</code> (FACT-INF-003).</p>
+                <p class="answer-text">Non-root final-stage <code class="inline-code">USER</code> directives were detected in scanned Dockerfiles. Final-stage USER is non-root (<code class="inline-code">USER appuser</code>) across 1 of 1 Dockerfile(s). Pattern at <code class="inline-code">Dockerfile:13</code> (FACT-INF-003).</p>
               </div>
               
               
@@ -2146,7 +2209,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Infrastructure &amp; Containers"
-                     data-search="ap-18 infrastructure &amp; containers are container base images pinned to explicit version tags or sha-256 digests rather than floating :latest tags? explicit version tags (mutable) or `@sha256:` digests were detected on all scanned dockerfile `from` directives. found 1 base image reference(s) with an explicit tag or digest (`python:3.12.3-slim-bookworm`) across 1 dockerfile(s). pattern at `dockerfile:1` (fact-inf-002). container_pinned_image dockerfile fact-inf-002">
+                     data-search="ap-18 infrastructure &amp; containers are container base images pinned to explicit version tags or sha-256 digests rather than floating :latest tags? explicit version tags (mutable) or `@sha256:` digests were detected on all scanned dockerfile `from` / external `--from=` references. found 1 of 1 base image reference(s) with an explicit tag or digest (`python:3.12.3-slim-bookworm`) across 1 dockerfile(s). pattern at `dockerfile:1` (fact-inf-002). container_pinned_image dockerfile fact-inf-002">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-18</span>
@@ -2159,9 +2222,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="Explicit version tags (mutable) or `@sha256:` digests were detected on all scanned Dockerfile `FROM` directives. Found 1 base image reference(s) with an explicit tag or digest (`python:3.12.3-slim-bookworm`) across 1 Dockerfile(s). Pattern at `Dockerfile:1` (FACT-INF-002).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="Explicit version tags (mutable) or `@sha256:` digests were detected on all scanned Dockerfile `FROM` / external `--from=` references. Found 1 of 1 base image reference(s) with an explicit tag or digest (`python:3.12.3-slim-bookworm`) across 1 Dockerfile(s). Pattern at `Dockerfile:1` (FACT-INF-002).">Copy Response</button>
                 </div>
-                <p class="answer-text">Explicit version tags (mutable) or <code class="inline-code">@sha256:</code> digests were detected on all scanned Dockerfile <code class="inline-code">FROM</code> directives. Found 1 base image reference(s) with an explicit tag or digest (<code class="inline-code">python:3.12.3-slim-bookworm</code>) across 1 Dockerfile(s). Pattern at <code class="inline-code">Dockerfile:1</code> (FACT-INF-002).</p>
+                <p class="answer-text">Explicit version tags (mutable) or <code class="inline-code">@sha256:</code> digests were detected on all scanned Dockerfile <code class="inline-code">FROM</code> / external <code class="inline-code">--from=</code> references. Found 1 of 1 base image reference(s) with an explicit tag or digest (<code class="inline-code">python:3.12.3-slim-bookworm</code>) across 1 Dockerfile(s). Pattern at <code class="inline-code">Dockerfile:1</code> (FACT-INF-002).</p>
               </div>
               
               
@@ -2283,7 +2346,7 @@
             <article class="q-card status-pattern"
                      data-status="PATTERN_FOUND"
                      data-category="Logging &amp; Resilience"
-                     data-search="ap-25 logging &amp; resilience are security and application audit logs captured with a defined retention period configured in infrastructure-as-code? log group retention (&gt;= 30 days) patterns were detected in iac. log group retention is defined in iac (365 days: `/acme/ai-saas/audit`). pattern at `infra/main.tf:41-45` (fact-log-002). audit_logging_retention infra/main.tf fact-log-002">
+                     data-search="ap-25 logging &amp; resilience are security and application audit logs captured with a defined retention period configured in infrastructure-as-code? log group retention (&gt;= 30 days) patterns were detected across all checked iac log groups. log group retention is defined in iac (365 days: `/acme/ai-saas/audit`; 1 of 1 checked log group(s)). pattern at `infra/main.tf:41-45` (fact-log-002). audit_logging_retention infra/main.tf fact-log-002">
               <div class="q-header">
                 <div class="q-meta">
                   <span class="q-id">AP-25</span>
@@ -2296,9 +2359,9 @@
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="Log group retention (&gt;= 30 days) patterns were detected in IaC. Log group retention is defined in IaC (365 days: `/acme/ai-saas/audit`). Pattern at `infra/main.tf:41-45` (FACT-LOG-002).">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="Log group retention (&gt;= 30 days) patterns were detected across all checked IaC log groups. Log group retention is defined in IaC (365 days: `/acme/ai-saas/audit`; 1 of 1 checked log group(s)). Pattern at `infra/main.tf:41-45` (FACT-LOG-002).">Copy Response</button>
                 </div>
-                <p class="answer-text">Log group retention (&gt;= 30 days) patterns were detected in IaC. Log group retention is defined in IaC (365 days: <code class="inline-code">/acme/ai-saas/audit</code>). Pattern at <code class="inline-code">infra/main.tf:41-45</code> (FACT-LOG-002).</p>
+                <p class="answer-text">Log group retention (&gt;= 30 days) patterns were detected across all checked IaC log groups. Log group retention is defined in IaC (365 days: <code class="inline-code">/acme/ai-saas/audit</code>; 1 of 1 checked log group(s)). Pattern at <code class="inline-code">infra/main.tf:41-45</code> (FACT-LOG-002).</p>
               </div>
               
               
@@ -2368,7 +2431,7 @@
 
   <script>
     (function () {
-      const exportRows = [{"id": "AP-01", "category": "AI & LLM Governance", "question": "Does the application disable upstream LLM provider training and opt out of data storage/retention on inference calls?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `app/llm_client.py:16-18` (FACT-LLM-001), `app/llm_client.py:24-28` (FACT-LLM-002), `app/llm_client.py:33-35` (FACT-LLM-003), `app/llm_client.py:40-44` (FACT-LLM-004), +1 additional citation.", "citations": "FACT-LLM-001@app/llm_client.py:16-18[sha256:65569e10d749]; FACT-LLM-002@app/llm_client.py:24-28[sha256:65569e10d749]; FACT-LLM-003@app/llm_client.py:33-35[sha256:65569e10d749]; FACT-LLM-004@app/llm_client.py:40-44[sha256:65569e10d749]; FACT-LLM-005@app/llm_client.py:49-49[sha256:65569e10d749]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-02", "category": "AI & LLM Governance", "question": "Are LLM API calls routed through enterprise-managed cloud AI endpoints (such as AWS Bedrock, Google Cloud Vertex AI, or Azure OpenAI)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM clients or direct LLM HTTP API endpoints coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints. Flagged evidence: `app/llm_client.py:16-18` (FACT-LLM-001), `app/llm_client.py:33-35` (FACT-LLM-003).", "citations": "FACT-LLM-001@app/llm_client.py:16-18[sha256:65569e10d749]; FACT-LLM-003@app/llm_client.py:33-35[sha256:65569e10d749]; FACT-LLM-004@app/llm_client.py:40-44[sha256:65569e10d749]; FACT-LLM-005@app/llm_client.py:49-49[sha256:65569e10d749]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-03", "category": "AI & LLM Governance", "question": "Do you maintain an accurate inventory of third-party AI, cloud, database, and observability SDKs integrated into the codebase?", "status": "PATTERN FOUND IN CODE", "response_draft": "Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only). Identified 10 external vendor(s) (Amazon Web Services (AWS), Anthropic, Google Cloud / Gemini, Model Context Protocol SDK, OpenAI, PostgreSQL, Sentry, Stripe (+2 more)) across 2 dependency manifest(s) (known-SDK catalog only). Pattern at `package.json:6-8` (FACT-SUB-001), `requirements.txt:4-10` (FACT-SUB-002).", "citations": "FACT-SUB-001@package.json:6-8[sha256:e182d43eab29]; FACT-SUB-002@requirements.txt:4-10[sha256:5fae9d5d4d0b]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-04", "category": "AI & LLM Governance", "question": "Are LLM provider API keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Hardcoded credential/API key pattern(s) were detected in the repository and automatically redacted. Halted by Jidoka Andon Stop. Flagged evidence: `app/legacy_debug.py:5` (FACT-SEC-001).", "citations": "FACT-SEC-001@app/legacy_debug.py:5-5[sha256:23e94bcc8db3]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-06", "category": "AI & LLM Governance", "question": "Have signed Data Processing Agreements (DPAs) and data-retention addenda been executed with all third-party LLM providers?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Executed legal agreements (DPAs, data-retention addenda, BAAs), insurance certificates, and HR vetting cannot be verified from source code.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-07", "category": "Agent & MCP Security", "question": "Are AI agent / MCP tools explicitly defined with structured input schemas to constrain tool parameters?", "status": "PATTERN FOUND IN CODE", "response_draft": "Non-empty `inputSchema` declarations were detected on all scanned MCP / agent tool definitions. Found 2 of 2 detected tool definition(s) declare `inputSchema` across 1 production source file(s). Pattern at `app/mcp_server.py:6-16` (FACT-MCP-001), `app/mcp_server.py:21-31` (FACT-MCP-002).", "citations": "FACT-MCP-001@app/mcp_server.py:6-16[sha256:831823d9c518]; FACT-MCP-002@app/mcp_server.py:21-31[sha256:831823d9c518]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-08", "category": "Agent & MCP Security", "question": "Do MCP / agent tool definitions declare readOnlyHint and destructiveHint boundary annotations to separate read-only operations from state-mutating actions?", "status": "PATTERN FOUND IN CODE", "response_draft": "`readOnlyHint` and/or `destructiveHint` metadata properties were detected on all scanned MCP / agent tool definitions. Found 2 of 2 detected tool definition(s) declare `readOnlyHint` / `destructiveHint` across 1 production source file(s). Pattern at `app/mcp_server.py:6-16` (FACT-MCP-001), `app/mcp_server.py:21-31` (FACT-MCP-002).", "citations": "FACT-MCP-001@app/mcp_server.py:6-16[sha256:831823d9c518]; FACT-MCP-002@app/mcp_server.py:21-31[sha256:831823d9c518]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-09", "category": "Agent & MCP Security", "question": "Does the codebase avoid unsafe dynamic code or arbitrary shell execution primitives (eval, exec, subprocess with shell=True, os.system)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Static pattern scanning cannot prove the absence of dangerous execution primitives (human code review is required; enumerated patterns were checked as reference only). Related code signals (for human review only): scan-level (FACT-AST-001).", "citations": "FACT-AST-001@scan-level[manifest:c6bb7488990e]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-10", "category": "Agent & MCP Security", "question": "Are human-in-the-loop (HITL) approval workflows enforced before any destructive agent action executes in production?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-11", "category": "Data Protection & Encryption", "question": "Is customer data encrypted at rest using KMS-managed encryption keys (AES-256 / cloud KMS)?", "status": "PATTERN FOUND IN CODE", "response_draft": "KMS-backed storage and/or database encryption-at-rest patterns were detected in Terraform resource definitions. Provisioned controls: S3 server-side encryption (aws:kms), managed database storage encryption. Pattern at `infra/main.tf:9-17` (FACT-IAC-002), `infra/main.tf:47-54` (FACT-IAC-004).", "citations": "FACT-IAC-002@infra/main.tf:9-17[sha256:4e16aa2ce1e6]; FACT-IAC-004@infra/main.tf:47-54[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-12", "category": "Data Protection & Encryption", "question": "Is automatic annual cryptographic key rotation enabled on KMS keys used for customer data?", "status": "PATTERN FOUND IN CODE", "response_draft": "`enable_key_rotation = true` (or `rotation_period`) was detected on all scanned KMS key resources in IaC. `enable_key_rotation = true` found on `aws_kms_key.customer_data`. Pattern at `infra/main.tf:3-7` (FACT-IAC-001).", "citations": "FACT-IAC-001@infra/main.tf:3-7[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-13", "category": "Data Protection & Encryption", "question": "Is all data in transit encrypted using TLS 1.2 or TLS 1.3 with HTTPS enforcement?", "status": "PATTERN FOUND IN CODE", "response_draft": "TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code. Detected: `HTTPSRedirectMiddleware`, `Strict-Transport-Security`, `ELBSecurityPolicy-TLS13-1-2-2021-06`. Pattern at `app/main.py:17` (FACT-TLS-001), `app/main.py:26` (FACT-TLS-002), `infra/main.tf:34-39` (FACT-TLS-003).", "citations": "FACT-TLS-001@app/main.py:17-17[sha256:1b37faf24c4c]; FACT-TLS-002@app/main.py:26-26[sha256:1b37faf24c4c]; FACT-TLS-003@infra/main.tf:34-39[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-14", "category": "Data Protection & Encryption", "question": "Are cloud object storage buckets protected by public access block policies preventing accidental public exposure?", "status": "PATTERN FOUND IN CODE", "response_draft": "All four `aws_s3_bucket_public_access_block` flags were detected as `true` in Terraform resource definitions. All 4 public-access block flags enabled on 1 storage policy resource(s). Pattern at `infra/main.tf:19-25` (FACT-IAC-003).", "citations": "FACT-IAC-003@infra/main.tf:19-25[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-17", "category": "Infrastructure & Containers", "question": "Do production containers execute as a non-root OS user inside the Dockerfile?", "status": "PATTERN FOUND IN CODE", "response_draft": "Non-root final-stage `USER` directives were detected in scanned Dockerfiles. Final-stage USER is non-root (`USER appuser`) across 1 Dockerfile(s). Pattern at `Dockerfile:13` (FACT-INF-003).", "citations": "FACT-INF-003@Dockerfile:13-13[sha256:0b34b7c22b7b]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-18", "category": "Infrastructure & Containers", "question": "Are container base images pinned to explicit version tags or SHA-256 digests rather than floating :latest tags?", "status": "PATTERN FOUND IN CODE", "response_draft": "Explicit version tags (mutable) or `@sha256:` digests were detected on all scanned Dockerfile `FROM` directives. Found 1 base image reference(s) with an explicit tag or digest (`python:3.12.3-slim-bookworm`) across 1 Dockerfile(s). Pattern at `Dockerfile:1` (FACT-INF-002).", "citations": "FACT-INF-002@Dockerfile:1-1[sha256:0b34b7c22b7b]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-21", "category": "Identity & Access Management", "question": "Does the application enforce token-based authentication (JWT or OAuth2) on protected API endpoints?", "status": "PATTERN FOUND IN CODE", "response_draft": "Token-based authentication patterns (JWT decoding or referenced OAuth2/HTTPBearer schemes) were detected in application code. Detected: bearer/JWT verification (`OAuth2PasswordBearer`, `jwt.decode`). Pattern at `app/main.py:19` (FACT-IAM-001), `app/main.py:34` (FACT-IAM-002).", "citations": "FACT-IAM-001@app/main.py:19-19[sha256:1b37faf24c4c]; FACT-IAM-002@app/main.py:34-34[sha256:1b37faf24c4c]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-23", "category": "Identity & Access Management", "question": "Does the platform support Enterprise Single Sign-On (SAML 2.0 / OIDC) and mandatory Multi-Factor Authentication (MFA)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-25", "category": "Logging & Resilience", "question": "Are security and application audit logs captured with a defined retention period configured in infrastructure-as-code?", "status": "PATTERN FOUND IN CODE", "response_draft": "Log group retention (>= 30 days) patterns were detected in IaC. Log group retention is defined in IaC (365 days: `/acme/ai-saas/audit`). Pattern at `infra/main.tf:41-45` (FACT-LOG-002).", "citations": "FACT-LOG-002@infra/main.tf:41-45[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-28", "category": "Governance & Compliance", "question": "Does your organization hold a current SOC 2 Type II report or ISO/IEC 27001 certification?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Compliance certifications (SOC 2 Type II, ISO 27001, etc.) are external auditor attestations and cannot be proven solely from source code.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}];
+      const exportRows = [{"id": "AP-01", "category": "AI & LLM Governance", "question": "Does the application disable upstream LLM provider training and opt out of data storage/retention on inference calls?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Data retention and model training opt-out are governed by provider contracts and organization-level account settings, and cannot be proven from source code alone. Related code signals (for human review only): `app/llm_client.py:9` (FACT-LLM-001), `app/llm_client.py:11` (FACT-LLM-002), `app/llm_client.py:16-18` (FACT-LLM-003), `app/llm_client.py:24-28` (FACT-LLM-004), +3 additional citations.", "citations": "FACT-LLM-001@app/llm_client.py:9-9[sha256:65569e10d749]; FACT-LLM-002@app/llm_client.py:11-11[sha256:65569e10d749]; FACT-LLM-003@app/llm_client.py:16-18[sha256:65569e10d749]; FACT-LLM-004@app/llm_client.py:24-28[sha256:65569e10d749]; FACT-LLM-005@app/llm_client.py:33-35[sha256:65569e10d749]; FACT-LLM-006@app/llm_client.py:40-44[sha256:65569e10d749]; FACT-LLM-007@app/llm_client.py:49-49[sha256:65569e10d749]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-02", "category": "AI & LLM Governance", "question": "Are LLM API calls routed through enterprise-managed cloud AI endpoints (such as AWS Bedrock, Google Cloud Vertex AI, or Azure OpenAI)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Mixed LLM routing detected: direct commercial/custom LLM SDK imports/clients, direct LLM HTTP API endpoints, or Python AST parse failures block static confirmation. Flagged evidence: `app/llm_client.py:9` (FACT-LLM-001), `app/llm_client.py:11` (FACT-LLM-002), `app/llm_client.py:16-18` (FACT-LLM-003), `app/llm_client.py:33-35` (FACT-LLM-005).", "citations": "FACT-LLM-001@app/llm_client.py:9-9[sha256:65569e10d749]; FACT-LLM-002@app/llm_client.py:11-11[sha256:65569e10d749]; FACT-LLM-003@app/llm_client.py:16-18[sha256:65569e10d749]; FACT-LLM-005@app/llm_client.py:33-35[sha256:65569e10d749]; FACT-LLM-006@app/llm_client.py:40-44[sha256:65569e10d749]; FACT-LLM-007@app/llm_client.py:49-49[sha256:65569e10d749]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-03", "category": "AI & LLM Governance", "question": "Do you maintain an accurate inventory of third-party AI, cloud, database, and observability SDKs integrated into the codebase?", "status": "PATTERN FOUND IN CODE", "response_draft": "Third-party AI, cloud, database, and observability SDK package entries were detected in supported repository dependency manifests (known-SDK catalog only). Identified 10 external vendor(s) (Amazon Web Services (AWS), Anthropic, Google Cloud / Gemini, Model Context Protocol SDK, OpenAI, PostgreSQL, Sentry, Stripe (+2 more)) across 2 dependency manifest(s) (known-SDK catalog only). Matched 10 known-SDK catalog entry/entries; 3 other third-party package(s) in manifests are not classified. Pattern at `package.json:6-8` (FACT-SUB-001), `requirements.txt:4-10` (FACT-SUB-002).", "citations": "FACT-SUB-001@package.json:6-8[sha256:e182d43eab29]; FACT-SUB-002@requirements.txt:4-10[sha256:5fae9d5d4d0b]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-04", "category": "AI & LLM Governance", "question": "Are LLM provider API keys loaded strictly from environment variables or a secrets manager without hardcoded secrets in source code?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Potential hardcoded credential/API key pattern detected in scanned files. Flagged evidence: `app/legacy_debug.py:5` (FACT-SEC-001).", "citations": "FACT-SEC-001@app/legacy_debug.py:5-5[sha256:23e94bcc8db3]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-06", "category": "AI & LLM Governance", "question": "Have signed Data Processing Agreements (DPAs) and data-retention addenda been executed with all third-party LLM providers?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Executed legal agreements (DPAs, data-retention addenda, BAAs), insurance certificates, and HR vetting cannot be verified from source code.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-07", "category": "Agent & MCP Security", "question": "Are AI agent / MCP tools explicitly defined with structured input schemas to constrain tool parameters?", "status": "PATTERN FOUND IN CODE", "response_draft": "Non-empty `inputSchema` declarations were detected on all scanned MCP / agent tool definitions. Found 2 of 2 detected tool definition(s) declare `inputSchema` across 1 production source file(s). Pattern at `app/mcp_server.py:6-16` (FACT-MCP-001), `app/mcp_server.py:21-31` (FACT-MCP-002).", "citations": "FACT-MCP-001@app/mcp_server.py:6-16[sha256:831823d9c518]; FACT-MCP-002@app/mcp_server.py:21-31[sha256:831823d9c518]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-08", "category": "Agent & MCP Security", "question": "Do MCP / agent tool definitions declare readOnlyHint and destructiveHint boundary annotations to separate read-only operations from state-mutating actions?", "status": "PATTERN FOUND IN CODE", "response_draft": "`readOnlyHint` and/or `destructiveHint` metadata properties were detected on all scanned MCP / agent tool definitions. Found 2 of 2 detected tool definition(s) declare `readOnlyHint` / `destructiveHint` across 1 production source file(s). Pattern at `app/mcp_server.py:6-16` (FACT-MCP-001), `app/mcp_server.py:21-31` (FACT-MCP-002).", "citations": "FACT-MCP-001@app/mcp_server.py:6-16[sha256:831823d9c518]; FACT-MCP-002@app/mcp_server.py:21-31[sha256:831823d9c518]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-09", "category": "Agent & MCP Security", "question": "Does the codebase avoid unsafe dynamic code or arbitrary shell execution primitives (eval, exec, subprocess with shell=True, os.system)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Static pattern scanning cannot prove the absence of dangerous execution primitives (human code review is required; enumerated patterns were checked as reference only). Related code signals (for human review only): scan-level (FACT-AST-001).", "citations": "FACT-AST-001@scan-level[manifest:c6bb7488990e]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-10", "category": "Agent & MCP Security", "question": "Are human-in-the-loop (HITL) approval workflows enforced before any destructive agent action executes in production?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-11", "category": "Data Protection & Encryption", "question": "Is customer data encrypted at rest using KMS-managed encryption keys (AES-256 / cloud KMS)?", "status": "PATTERN FOUND IN CODE", "response_draft": "KMS-backed storage and/or database encryption-at-rest patterns were detected across all checked Terraform resource definitions. Provisioned controls (2 of 2 detected resource(s)): S3 server-side encryption (aws:kms), managed database storage encryption. Pattern at `infra/main.tf:9-17` (FACT-IAC-002), `infra/main.tf:47-54` (FACT-IAC-004).", "citations": "FACT-IAC-002@infra/main.tf:9-17[sha256:4e16aa2ce1e6]; FACT-IAC-004@infra/main.tf:47-54[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-12", "category": "Data Protection & Encryption", "question": "Is automatic annual cryptographic key rotation enabled on KMS keys used for customer data?", "status": "PATTERN FOUND IN CODE", "response_draft": "`enable_key_rotation = true` (or annual `rotation_period`) was detected on all scanned KMS key resources in IaC. Annual key rotation found on 1 of 1 detected KMS key(s) (`aws_kms_key.customer_data`). Pattern at `infra/main.tf:3-7` (FACT-IAC-001).", "citations": "FACT-IAC-001@infra/main.tf:3-7[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-13", "category": "Data Protection & Encryption", "question": "Is all data in transit encrypted using TLS 1.2 or TLS 1.3 with HTTPS enforcement?", "status": "PATTERN FOUND IN CODE", "response_draft": "TLS 1.2/1.3 policy or HTTPS/HSTS configuration patterns were detected in IaC and/or application code. Detected (3 of 3 checked TLS control(s)): `fastapi.middleware.httpsredirect.HTTPSRedirectMiddleware`, `Strict-Transport-Security`, `ELBSecurityPolicy-TLS13-1-2-2021-06`. Pattern at `app/main.py:17` (FACT-TLS-001), `app/main.py:26` (FACT-TLS-002), `infra/main.tf:34-39` (FACT-TLS-003).", "citations": "FACT-TLS-001@app/main.py:17-17[sha256:1b37faf24c4c]; FACT-TLS-002@app/main.py:26-26[sha256:1b37faf24c4c]; FACT-TLS-003@infra/main.tf:34-39[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-14", "category": "Data Protection & Encryption", "question": "Are cloud object storage buckets protected by public access block policies preventing accidental public exposure?", "status": "PATTERN FOUND IN CODE", "response_draft": "All four `aws_s3_bucket_public_access_block` flags were detected as `true` for all checked S3 buckets in Terraform. All 4 public-access block flags enabled on 1 of 1 detected storage policy resource(s). Pattern at `infra/main.tf:19-25` (FACT-IAC-003).", "citations": "FACT-IAC-003@infra/main.tf:19-25[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-17", "category": "Infrastructure & Containers", "question": "Do production containers execute as a non-root OS user inside the Dockerfile?", "status": "PATTERN FOUND IN CODE", "response_draft": "Non-root final-stage `USER` directives were detected in scanned Dockerfiles. Final-stage USER is non-root (`USER appuser`) across 1 of 1 Dockerfile(s). Pattern at `Dockerfile:13` (FACT-INF-003).", "citations": "FACT-INF-003@Dockerfile:13-13[sha256:0b34b7c22b7b]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-18", "category": "Infrastructure & Containers", "question": "Are container base images pinned to explicit version tags or SHA-256 digests rather than floating :latest tags?", "status": "PATTERN FOUND IN CODE", "response_draft": "Explicit version tags (mutable) or `@sha256:` digests were detected on all scanned Dockerfile `FROM` / external `--from=` references. Found 1 of 1 base image reference(s) with an explicit tag or digest (`python:3.12.3-slim-bookworm`) across 1 Dockerfile(s). Pattern at `Dockerfile:1` (FACT-INF-002).", "citations": "FACT-INF-002@Dockerfile:1-1[sha256:0b34b7c22b7b]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-21", "category": "Identity & Access Management", "question": "Does the application enforce token-based authentication (JWT or OAuth2) on protected API endpoints?", "status": "PATTERN FOUND IN CODE", "response_draft": "Token-based authentication patterns (JWT decoding or referenced OAuth2/HTTPBearer schemes) were detected in application code. Detected: bearer/JWT verification (`OAuth2PasswordBearer`, `jwt.decode`). Pattern at `app/main.py:19` (FACT-IAM-001), `app/main.py:34` (FACT-IAM-002).", "citations": "FACT-IAM-001@app/main.py:19-19[sha256:1b37faf24c4c]; FACT-IAM-002@app/main.py:34-34[sha256:1b37faf24c4c]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-23", "category": "Identity & Access Management", "question": "Does the platform support Enterprise Single Sign-On (SAML 2.0 / OIDC) and mandatory Multi-Factor Authentication (MFA)?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] This control requires operational, architectural, or runtime verification outside static repository analysis.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-25", "category": "Logging & Resilience", "question": "Are security and application audit logs captured with a defined retention period configured in infrastructure-as-code?", "status": "PATTERN FOUND IN CODE", "response_draft": "Log group retention (>= 30 days) patterns were detected across all checked IaC log groups. Log group retention is defined in IaC (365 days: `/acme/ai-saas/audit`; 1 of 1 checked log group(s)). Pattern at `infra/main.tf:41-45` (FACT-LOG-002).", "citations": "FACT-LOG-002@infra/main.tf:41-45[sha256:4e16aa2ce1e6]", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}, {"id": "AP-28", "category": "Governance & Compliance", "question": "Does your organization hold a current SOC 2 Type II report or ISO/IEC 27001 certification?", "status": "ACTION REQUIRED (ANDON STOP)", "response_draft": "[HUMAN ACTION REQUIRED] Compliance certifications (SOC 2 Type II, ISO 27001, etc.) are external auditor attestations and cannot be proven solely from source code.", "citations": "", "manifest_sha256": "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"}];
 
       // Snippet Visibility Toggle (only present when --include-snippets is enabled)
       const btnFactsOnly = document.getElementById("btn-facts-only");

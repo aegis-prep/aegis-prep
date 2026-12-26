@@ -1,5 +1,6 @@
 include LICENSE
 include README.md
+include KNOWN_LIMITATIONS.md
 include pyproject.toml
 recursive-include aegis_prep *.py
 prune tests
