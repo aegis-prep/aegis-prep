@@ -52,7 +52,8 @@ def build_html_report(
     scan: ScanResult,
     evaluated: list[EvaluatedQuestion],
     *,
-    strip_snippets: bool = False,
+    include_snippets: bool = False,
+    demo_disclaimer: str | None = None,
 ) -> str:
     """Render a completely standalone, CDN-free dark-navy CISO Evidence Room HTML report."""
     total_q = len(evaluated)
@@ -69,13 +70,19 @@ def build_html_report(
 
     repo_name = html.escape(str(scan.repository.get("name", "unknown")))
     raw_commit = str(scan.repository.get("git_commit", "")).strip()
+    raw_dirty = scan.repository.get("git_dirty")
     is_no_git = not raw_commit or raw_commit.upper() in ("UNTRACKED_NO_GIT", "N/A", "NONE")
-    if is_no_git:
+    if raw_commit.upper() == "SUBDIRECTORY_SNAPSHOT":
+        git_commit_title = "Subdirectory snapshot inside a parent Git repository (no standalone commit)"
+        git_commit_display = "subdirectory snapshot (no commit)"
+    elif is_no_git:
         git_commit_title = "Local Snapshot (No Git VCS)"
         git_commit_display = "Local Snapshot (No Git VCS)"
     else:
-        git_commit_title = html.escape(raw_commit)
-        git_commit_display = html.escape(raw_commit[:12] if len(raw_commit) >= 12 else raw_commit)
+        short_sha = raw_commit[:12] if len(raw_commit) >= 12 else raw_commit
+        dirty_suffix = " (dirty)" if raw_dirty is True else (" (clean)" if raw_dirty is False else "")
+        git_commit_title = html.escape(f"{raw_commit}{dirty_suffix}")
+        git_commit_display = html.escape(f"{short_sha}{dirty_suffix}")
 
     raw_branch = str(scan.repository.get("git_branch", "")).strip()
     if not raw_branch or raw_branch.upper() in ("N/A", "NONE", "UNKNOWN"):
@@ -88,12 +95,12 @@ def build_html_report(
     scanned_at = html.escape(scan.scanned_at)
     redactions_total = int(scan.stats.get("total_redactions_applied", 0))
     total_facts = int(scan.stats.get("total_facts", 0))
-    matcher_modes = sorted({q.matcher_mode for q in evaluated}) or ["deterministic_offline"]
-    mode_badge = (
-        "OFFLINE DETERMINISTIC"
-        if matcher_modes == ["deterministic_offline"]
-        else "HYBRID FACTS-ONLY (ZERO CODE)"
-    )
+    non_prod_count = int(scan.stats.get("non_production_files_skipped", 0))
+    skipped_large_count = int(scan.stats.get("skipped_large_files_count", 0))
+    skipped_binary_count = int(scan.stats.get("binary_files_skipped_count", 0))
+    skipped_utf16_count = int(scan.stats.get("skipped_utf16_files_count", 0))
+    parse_failed_count = int(scan.stats.get("parse_failed_files_count", 0))
+    mode_badge = "OFFLINE DETERMINISTIC"
 
     categories = sorted({q.category for q in evaluated})
     category_options = "\n".join(
@@ -132,14 +139,14 @@ def build_html_report(
         </div>
         """
     else:
-        subprocessor_html = '<p class="muted-note">No recognized third-party subprocessor SDKs were detected in dependency manifests.</p>'
+        subprocessor_html = '<p class="muted-note">No recognized third-party SDKs were detected in dependency manifests.</p>'
 
     # Build Question Cards HTML
     cards_html_parts: list[str] = []
     for item in evaluated:
         is_verified = item.status == "VERIFIED"
         status_cls = "status-verified" if is_verified else "status-andon"
-        status_label = "CODE VERIFIED" if is_verified else "ACTION REQUIRED (ANDON STOP)"
+        status_label = "PATTERN FOUND IN CODE" if is_verified else "ACTION REQUIRED (ANDON STOP)"
         search_blob = " ".join(
             [
                 item.id,
@@ -154,30 +161,48 @@ def build_html_report(
 
         citations_blocks: list[str] = []
         for cit in item.citations:
-            loc = (
-                f"{cit.file_path}:{cit.line_start}"
-                if cit.line_start == cit.line_end
-                else f"{cit.file_path}:{cit.line_start}-{cit.line_end}"
-            )
+            is_scan_level = not cit.file_path
+            if is_scan_level:
+                loc = "Scan-level fact (repository manifest)"
+            else:
+                loc = (
+                    f"{cit.file_path}:{cit.line_start}"
+                    if cit.line_start == cit.line_end
+                    else f"{cit.file_path}:{cit.line_start}-{cit.line_end}"
+                )
             sig_cls = f"sig-{html.escape(cit.signal)}"
             red_badge = (
                 f'<span class="redaction-pill">{cit.redactions_applied} secret(s) redacted</span>'
                 if cit.redactions_applied > 0
                 else ""
             )
+            has_snippet_content = include_snippets and not is_scan_level and bool(cit.redacted_snippet)
             toggle_btn_html = (
-                ""
-                if strip_snippets
-                else '<button type="button" class="mini-btn snippet-toggle-btn" data-snippet-toggle aria-expanded="false">View snippet</button>'
+                '<button type="button" class="mini-btn snippet-toggle-btn" data-snippet-toggle aria-expanded="false">View snippet</button>'
+                if has_snippet_content
+                else ""
             )
             snippet_box_html = (
-                ""
-                if strip_snippets
-                else (
+                (
                     '<div class="snippet-box" data-snippet-box>'
                     '<div class="snippet-banner">Redacted Code Snippet (secrets auto-masked)</div>'
                     f'<pre><code>{_highlight_redacted(cit.redacted_snippet)}</code></pre>'
                     '</div>'
+                )
+                if has_snippet_content
+                else ""
+            )
+            hash_meta_html = (
+                f'<span title="Manifest SHA-256: {html.escape(cit.file_sha256)}">manifest:{html.escape(cit.file_sha256[:12])}</span>'
+                if is_scan_level
+                else (
+                    f'<span title="File SHA-256: {html.escape(cit.file_sha256)}">file:{html.escape(cit.file_sha256[:12])}</span>'
+                    + (
+                        f' <span title="Snippet SHA-256: {html.escape(cit.snippet_sha256)}">snip:{html.escape(cit.snippet_sha256[:12])}</span>'
+                        if has_snippet_content
+                        else ""
+                    )
+                    + f" {toggle_btn_html}"
                 )
             )
             citations_blocks.append(
@@ -190,9 +215,7 @@ def build_html_report(
                       {red_badge}
                     </div>
                     <div class="hash-meta">
-                      <span title="File SHA-256: {html.escape(cit.file_sha256)}">file:{html.escape(cit.file_sha256[:12])}</span>
-                      <span title="Snippet SHA-256: {html.escape(cit.snippet_sha256)}">snip:{html.escape(cit.snippet_sha256[:12])}</span>
-                      {toggle_btn_html}
+                      {hash_meta_html}
                     </div>
                   </div>
                   <div class="ast-summary">{_render_inline_code(cit.summary)}</div>
@@ -204,15 +227,15 @@ def build_html_report(
         if citations_blocks:
             evidence_section = f"""
             <div class="evidence-block">
-              <div class="evidence-label">SHA-256 Verified Evidence Citations ({len(item.citations)})</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) ({len(item.citations)})</div>
               {"".join(citations_blocks)}
             </div>
             """
         else:
             evidence_section = """
             <div class="evidence-block empty-evidence">
-              <div class="evidence-label">SHA-256 Verified Evidence Citations (0)</div>
-              <div class="no-evidence-note">No deterministic code or IaC fact verified this item. Jidoka Andon Stop triggered to prevent unverified claims.</div>
+              <div class="evidence-label">Evidence Citations (SHA-256 file reference) (0)</div>
+              <div class="no-evidence-note">No deterministic code or IaC pattern matched this item. Jidoka Andon Stop triggered for manual review.</div>
             </div>
             """
 
@@ -243,7 +266,7 @@ def build_html_report(
               <h3 class="q-title">{html.escape(item.question)}</h3>
               <div class="answer-box">
                 <div class="answer-head">
-                  <span>Proposed CISO / Buyer Response</span>
+                  <span>Draft Response (review before sending)</span>
                   <button type="button" class="mini-btn" data-copy-text="{html.escape(item.answer_draft)}">Copy Response</button>
                 </div>
                 <p class="answer-text">{_render_inline_code(item.answer_draft)}</p>
@@ -260,10 +283,14 @@ def build_html_report(
             "id": q.id,
             "category": q.category,
             "question": q.question,
-            "status": "CODE VERIFIED" if q.status == "VERIFIED" else "ACTION REQUIRED (ANDON STOP)",
+            "status": "PATTERN FOUND IN CODE" if q.status == "VERIFIED" else "ACTION REQUIRED (ANDON STOP)",
             "response_draft": q.answer_draft,
             "citations": "; ".join(
-                f"{c.fact_id}@{c.file_path}:{c.line_start}-{c.line_end}[sha256:{c.file_sha256[:12]}]"
+                (
+                    f"{c.fact_id}@scan-level[manifest:{c.file_sha256[:12]}]"
+                    if not c.file_path
+                    else f"{c.fact_id}@{c.file_path}:{c.line_start}-{c.line_end}[sha256:{c.file_sha256[:12]}]"
+                )
                 for c in q.citations
             ),
             "manifest_sha256": scan.repository.get("manifest_sha256", ""),
@@ -274,19 +301,25 @@ def build_html_report(
 
     disclosure_controls_html = (
         """
-          <span class="badge-zcr">Snippets Physically Stripped (--strip-snippets · External NDA-Safe)</span>
-        """
-        if strip_snippets
-        else """
-          <div class="segmented" role="group" aria-label="Privacy Disclosure Toggle">
-            <button type="button" id="btn-nda" class="seg-btn active" data-mode="nda" aria-pressed="true">
-              AST Fact &amp; Hash Only (NDA-Safe)
+          <div class="segmented" role="group" aria-label="Snippet Visibility Toggle">
+            <button type="button" id="btn-facts-only" class="seg-btn active" data-mode="facts" aria-pressed="true">
+              Facts &amp; Hashes Only
             </button>
             <button type="button" id="btn-snippet" class="seg-btn" data-mode="snippet" aria-pressed="false">
               Redacted Code Snippet
             </button>
           </div>
         """
+        if include_snippets
+        else """
+          <span class="badge-zcr">Facts &amp; Hashes Only (No Source Snippets Embedded)</span>
+        """
+    )
+
+    demo_banner_html = (
+        f'<div class="demo-disclaimer" role="note">{html.escape(demo_disclaimer)}</div>'
+        if demo_disclaimer
+        else ""
     )
 
     return f"""<!DOCTYPE html>
@@ -294,6 +327,7 @@ def build_html_report(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
   <title>Aegis-Prep Evidence Room — {repo_name}</title>
   <link rel="icon" type="image/svg+xml" href="{_FAVICON_DATA_URI}" />
   <style>
@@ -305,8 +339,8 @@ def build_html_report(
       --border: #24324d;
       --border-soft: #1c2840;
       --text-primary: #f1f5f9;
-      --text-secondary: #94a3b8;
-      --text-muted: #64748b;
+      --text-secondary: #a8b8cc;
+      --text-muted: #8fa3be;
       --emerald: #10b981;
       --emerald-bg: rgba(16, 185, 129, 0.12);
       --emerald-border: rgba(16, 185, 129, 0.35);
@@ -1113,7 +1147,7 @@ def build_html_report(
       word-break: break-word;
     }}
 
-    /* Privacy Disclosure Toggle Behavior: NDA-Safe hides snippet boxes by default, with per-citation override */
+    /* Snippet Toggle Behavior (only active when --include-snippets is passed) */
     .snippet-box {{
       display: none;
       margin-top: 10px;
@@ -1123,7 +1157,7 @@ def build_html_report(
       background: var(--bg-code);
     }}
 
-    body.mode-nda-safe .citation-item.snippet-open .snippet-box {{
+    body.mode-facts-only .citation-item.snippet-open .snippet-box {{
       display: block;
     }}
 
@@ -1193,6 +1227,50 @@ def build_html_report(
 
     .muted-note {{ color: var(--text-secondary); font-size: 0.85rem; }}
 
+    .demo-disclaimer {{
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid var(--amber-border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #fde68a;
+    }}
+
+    .scope-banner {{
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--sky);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }}
+
+    .scope-banner-title {{
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #7dd3fc;
+      margin-bottom: 6px;
+    }}
+
+    .scope-metrics {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+      color: var(--text-primary);
+    }}
+
     /* Enterprise Audit Print / Save-as-PDF Stylesheet */
     @media print {{
       * {{
@@ -1227,6 +1305,8 @@ def build_html_report(
       }}
 
       .hero,
+      .demo-disclaimer,
+      .scope-banner,
       .panel,
       .kpi-card,
       .meta-cell,
@@ -1239,6 +1319,11 @@ def build_html_report(
         color: #0f172a !important;
         border-color: #cbd5e1 !important;
         box-shadow: none !important;
+      }}
+
+      .scope-banner-title,
+      .scope-metrics {{
+        color: #0f172a !important;
       }}
 
       .hero,
@@ -1355,8 +1440,9 @@ def build_html_report(
     }}
   </style>
 </head>
-<body class="mode-nda-safe">
+<body class="mode-facts-only">
   <div class="container">
+    {demo_banner_html}
     <header class="hero">
       <div class="hero-top">
         <div class="brand-row">
@@ -1406,11 +1492,28 @@ def build_html_report(
       </div>
     </header>
 
-    <section class="summary-grid" aria-label="Verification Summary">
+    <section class="scope-banner" aria-label="Scope and Limitations">
+      <div class="scope-banner-title">Scope &amp; Limitations</div>
+      <div>
+        This report is generated by heuristic static pattern matching and is <strong>not an audit, security certification, or legal guarantee</strong>.
+        Supported static analyzers cover <strong>Python (AST)</strong>, <strong>JavaScript/TypeScript (lexical/regex)</strong>, <strong>Terraform <code>resource</code> blocks</strong>, <strong>Dockerfiles</strong>, and 3 dependency manifests (<code>requirements.txt</code>, <code>pyproject.toml</code>, <code>package.json</code>).
+        All draft responses require <strong>human review before sending</strong> to customers or auditors.
+      </div>
+      <div class="scope-metrics">
+        <span>Scanned: {files_scanned}</span>
+        <span>Non-production isolated: {non_prod_count}</span>
+        <span>Skipped (&gt;2 MiB): {skipped_large_count}</span>
+        <span>Skipped (binary): {skipped_binary_count}</span>
+        <span>Skipped (UTF-16): {skipped_utf16_count}</span>
+        <span>Parse failed (Python): {parse_failed_count}</span>
+      </div>
+    </section>
+
+    <section class="summary-grid" aria-label="Scan Summary">
       <div class="panel">
-        <h2 class="panel-title">Jidoka Verification Ratio</h2>
+        <h2 class="panel-title">Pattern Match Ratio</h2>
         <div class="donut-wrap">
-          <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="Verification Donut Chart">
+          <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="Pattern Match Donut Chart">
             <circle cx="66" cy="66" r="{radius:.1f}" fill="none" stroke="#1e293b" stroke-width="14" />
             <circle cx="66" cy="66" r="{radius:.1f}" fill="none" stroke="#f59e0b" stroke-width="14"
                     stroke-dasharray="{andon_arc:.2f} {circumference:.2f}"
@@ -1421,11 +1524,11 @@ def build_html_report(
                     stroke-dashoffset="0"
                     transform="rotate(-90 66 66)" />
             <text x="66" y="63" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="700">{verified_pct:.0f}%</text>
-            <text x="66" y="80" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">VERIFIED</text>
+            <text x="66" y="80" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">MATCHED</text>
           </svg>
           <div class="donut-legend">
             <div class="legend-item">
-              <span class="legend-dot"><span class="dot dot-emerald"></span>Code Verified</span>
+              <span class="legend-dot"><span class="dot dot-emerald"></span>Pattern Found</span>
               <strong>{verified_count} ({verified_pct:.1f}%)</strong>
             </div>
             <div class="legend-item">
@@ -1441,11 +1544,11 @@ def build_html_report(
       </div>
 
       <div class="panel">
-        <h2 class="panel-title">Audit Telemetry &amp; Assurance Metrics</h2>
+        <h2 class="panel-title">Scan Summary</h2>
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-num emerald">{verified_count}</div>
-            <div class="kpi-lbl">CODE VERIFIED</div>
+            <div class="kpi-lbl">PATTERN FOUND IN CODE</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-num amber">{andon_count}</div>
@@ -1457,7 +1560,7 @@ def build_html_report(
           </div>
           <div class="kpi-card">
             <div class="kpi-num">{len(scan.subprocessors)}</div>
-            <div class="kpi-lbl">Subprocessor SDKs</div>
+            <div class="kpi-lbl">Detected third-party SDKs</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-num">{redactions_total}</div>
@@ -1468,7 +1571,7 @@ def build_html_report(
           <div class="progress-verified" style="width: {verified_pct:.1f}%"></div>
         </div>
         <div class="progress-caption">
-          <span>Code Verified: {verified_count}/{total_q}</span>
+          <span>Pattern Found in Code: {verified_count}/{total_q}</span>
           <span>Human Action Required (Andon Stop): {andon_count}/{total_q}</span>
         </div>
       </div>
@@ -1480,7 +1583,7 @@ def build_html_report(
           <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
-          <span>Discovered Third-Party Subprocessors ({len(scan.subprocessors)} manifest entries)</span>
+          <span>Detected third-party SDKs ({len(scan.subprocessors)} manifest entries)</span>
         </span>
         <span class="muted-note">Click to expand / collapse</span>
       </summary>
@@ -1502,7 +1605,7 @@ def build_html_report(
       <div class="controls-row">
         <div class="filter-row">
           <div class="search-wrap">
-            <input type="search" id="search-input" class="search-input" placeholder="Search question ID, control, file path, or fact ID..." />
+            <input type="search" id="search-input" class="search-input" aria-label="Search questions, controls, file paths, or fact IDs" placeholder="Search question ID, control, file path, or fact ID..." />
             <kbd class="kbd-hint" aria-hidden="true">/</kbd>
           </div>
           <select id="category-select" class="select-input" aria-label="Filter by category">
@@ -1511,7 +1614,7 @@ def build_html_report(
           </select>
           <div class="pill-filter" role="group" aria-label="Filter by status">
             <button type="button" class="filter-btn active" data-status-filter="ALL" aria-pressed="true">All ({total_q})</button>
-            <button type="button" class="filter-btn" data-status-filter="VERIFIED" aria-pressed="false">Code Verified ({verified_count})</button>
+            <button type="button" class="filter-btn" data-status-filter="VERIFIED" aria-pressed="false">Pattern Found ({verified_count})</button>
             <button type="button" class="filter-btn" data-status-filter="ANDON_STOP" aria-pressed="false">Andon Stop ({andon_count})</button>
           </div>
         </div>
@@ -1532,8 +1635,8 @@ def build_html_report(
     (function () {{
       const exportRows = {export_json};
 
-      // Privacy Toggle: NDA-Safe (default) vs Redacted Code Snippet + Per-Citation Override
-      const btnNda = document.getElementById("btn-nda");
+      // Snippet Visibility Toggle (only present when --include-snippets is enabled)
+      const btnFactsOnly = document.getElementById("btn-facts-only");
       const btnSnippet = document.getElementById("btn-snippet");
       const citationItems = Array.from(document.querySelectorAll(".citation-item"));
 
@@ -1553,23 +1656,22 @@ def build_html_report(
       function setDisclosureMode(mode) {{
         const showSnippets = mode === "snippet" && Boolean(btnSnippet);
         document.body.classList.toggle("show-snippets", showSnippets);
-        document.body.classList.toggle("mode-nda-safe", !showSnippets);
-        if (btnNda) {{
-          btnNda.classList.toggle("active", !showSnippets);
-          btnNda.setAttribute("aria-pressed", String(!showSnippets));
+        document.body.classList.toggle("mode-facts-only", !showSnippets);
+        if (btnFactsOnly) {{
+          btnFactsOnly.classList.toggle("active", !showSnippets);
+          btnFactsOnly.setAttribute("aria-pressed", String(!showSnippets));
         }}
         if (btnSnippet) {{
           btnSnippet.classList.toggle("active", showSnippets);
           btnSnippet.setAttribute("aria-pressed", String(showSnippets));
         }}
-        // Clear per-card overrides so global disclosure state is authoritative
         citationItems.forEach((item) => {{
           item.classList.remove("snippet-open", "snippet-closed");
         }});
         syncCitationToggleButtons();
       }}
 
-      if (btnNda) btnNda.addEventListener("click", () => setDisclosureMode("nda"));
+      if (btnFactsOnly) btnFactsOnly.addEventListener("click", () => setDisclosureMode("facts"));
       if (btnSnippet) btnSnippet.addEventListener("click", () => setDisclosureMode("snippet"));
 
       citationItems.forEach((item) => {{
@@ -1667,8 +1769,8 @@ def build_html_report(
         priorSubPanelStates.clear();
       }});
 
-      // Enforce strict initial state: NDA-Safe disclosure + ALL cards visible
-      setDisclosureMode("nda");
+      // Enforce strict initial state: Facts-only view + ALL cards visible
+      setDisclosureMode("facts");
       applyFilters();
 
       // Copy Buttons (with file:// fallback via hidden textarea + execCommand)
@@ -1706,9 +1808,12 @@ def build_html_report(
         }});
       }});
 
-      // CSV Export (RFC-4180 compliant)
+      // CSV Export (RFC-4180 compliant with spreadsheet formula neutralization + UTF-8 BOM)
       function csvCell(val) {{
-        const s = String(val == null ? "" : val);
+        let s = String(val == null ? "" : val);
+        if (/^[=+\\-@\\t\\r]/.test(s)) {{
+          s = "'" + s;
+        }}
         return '"' + s.replace(/"/g, '""') + '"';
       }}
 
@@ -1726,7 +1831,7 @@ def build_html_report(
             row.manifest_sha256
           ].map(csvCell).join(","));
         }});
-        const blob = new Blob([lines.join("\\r\\n")], {{ type: "text/csv;charset=utf-8;" }});
+        const blob = new Blob(["\\uFEFF" + lines.join("\\r\\n")], {{ type: "text/csv;charset=utf-8;" }});
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;

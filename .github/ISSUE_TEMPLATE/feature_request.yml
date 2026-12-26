@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Aegis-Prep enforces **Zero Code Retention**, **zero external runtime dependencies** (Python 3.11+ stdlib only), and **Jidoka Andon-Stop** (zero hallucinated `VERIFIED`). Please describe deterministic static signals that can be verified locally from code or IaC.
+        Aegis-Prep enforces **Zero Code Retention**, **zero external runtime dependencies** (Python 3.11+ stdlib only), and **Jidoka Andon-Stop** (anything not matched by a deterministic pattern halts for human review). Please describe deterministic static signals that can be verified locally from code or IaC.
 
   - type: dropdown
     id: target_stack
@@ -28,7 +28,7 @@ body:
     id: compliance_question
     attributes:
       label: Security Questionnaire Control / Problem Statement
-      description: Which buyer security question (CAIQ v4, SIG, OWASP LLM/Agentic, EU AI Act, MCP) does this solve?
+      description: Which security control topic (AI/LLM, MCP, IaC, containers, auth, logging) does this solve?
       placeholder: "e.g., Verify Kubernetes PodSecurityContext sets runAsNonRoot: true and readOnlyRootFilesystem: true."
     validations:
       required: true

@@ -16,7 +16,7 @@ def test_missing_evidence_always_triggers_andon_stop(tmp_path: Path) -> None:
     """An empty / minimal repository MUST NEVER produce VERIFIED for unbacked controls."""
     (tmp_path / "README.md").write_text("# Empty repo\n", encoding="utf-8")
     scan = scan_repository(tmp_path)
-    questions = load_questions(None)  # Built-in 30 CAIQ+AI questions
+    questions = load_questions(None)  # Built-in 30-question AI/SaaS starter baseline
     assert len(questions) == 30
 
     evaluated = match_questionnaire(questions, scan, offline=True)
@@ -34,31 +34,35 @@ def test_fixture_repo_mixed_verified_and_andon_stop() -> None:
 
     # Controls with concrete deterministic evidence -> VERIFIED with citations
     for expected_verified in (
-        "AI-01",
-        "AI-02",
-        "AI-03",
-        "MCP-01",
-        "MCP-02",
-        "MCP-03",
-        "DSP-01",
-        "DSP-02",
-        "DSP-03",
-        "DSP-04",
-        "INF-01",
-        "INF-02",
-        "IAM-01",
-        "LOG-01",
+        "AP-03",
+        "AP-07",
+        "AP-08",
+        "AP-09",
+        "AP-11",
+        "AP-12",
+        "AP-13",
+        "AP-14",
+        "AP-17",
+        "AP-18",
+        "AP-21",
+        "AP-25",
     ):
         assert by_id[expected_verified].status == "VERIFIED", f"Expected {expected_verified} to be VERIFIED"
         assert len(by_id[expected_verified].citations) >= 1
 
-    # AI-04 MUST trigger ANDON_STOP because app/legacy_debug.py has a hardcoded synthetic secret
-    assert by_id["AI-04"].status == "ANDON_STOP"
-    assert by_id["AI-04"].answer_draft.startswith("[HUMAN ACTION REQUIRED]")
-    assert any(c.file_path == "app/legacy_debug.py" for c in by_id["AI-04"].citations)
+    # AP-01 (retention/training is contractual) and AP-02 (mixed direct + cloud AI SDKs) MUST trigger ANDON_STOP
+    assert by_id["AP-01"].status == "ANDON_STOP"
+    assert len(by_id["AP-01"].citations) >= 1
+    assert by_id["AP-02"].status == "ANDON_STOP"
+    assert len(by_id["AP-02"].citations) >= 1
+
+    # AP-04 MUST trigger ANDON_STOP because app/legacy_debug.py has a hardcoded synthetic secret
+    assert by_id["AP-04"].status == "ANDON_STOP"
+    assert by_id["AP-04"].answer_draft.startswith("[HUMAN ACTION REQUIRED]")
+    assert any(c.file_path == "app/legacy_debug.py" for c in by_id["AP-04"].citations)
 
     # Human-attestation / unimplemented controls MUST trigger ANDON_STOP
-    for expected_andon in ("AI-05", "MCP-04", "IAM-02", "GOV-01"):
+    for expected_andon in ("AP-06", "AP-10", "AP-23", "AP-28"):
         assert by_id[expected_andon].status == "ANDON_STOP", f"Expected {expected_andon} to be ANDON_STOP"
         assert by_id[expected_andon].answer_draft.startswith("[HUMAN ACTION REQUIRED]")
 
@@ -114,12 +118,12 @@ def test_test_and_example_files_never_earn_verified_verdict(tmp_path: Path) -> N
     questions = load_questions(None)
     by_id = {q.id: q for q in match_questionnaire(questions, scan, offline=True)}
 
-    for qid in ("AI-01", "AI-02", "MCP-01", "MCP-02", "INF-01", "INF-02"):
+    for qid in ("AP-01", "AP-02", "AP-07", "AP-08", "AP-17", "AP-18"):
         assert by_id[qid].status == "ANDON_STOP", f"{qid} falsely VERIFIED from tests/examples!"
 
 
 def test_verified_answer_draft_deduplicates_repeated_fact_summaries(tmp_path: Path) -> None:
-    """Proposed CISO response must be concise and deduplicated rather than concatenating raw ast-summary lines."""
+    """Draft response must be concise and deduplicated rather than concatenating raw ast-summary lines."""
     for svc in ("svc_a", "svc_b", "svc_c", "svc_d"):
         d = tmp_path / svc
         d.mkdir()
@@ -130,7 +134,7 @@ def test_verified_answer_draft_deduplicates_repeated_fact_summaries(tmp_path: Pa
 
     scan = scan_repository(tmp_path)
     q = QuestionItem(
-        id="INF-01",
+        id="AP-17",
         category="Infrastructure & Containers",
         question="Do production containers execute as a non-root OS user inside the Dockerfile?",
     )
@@ -145,7 +149,7 @@ def test_verified_answer_draft_deduplicates_repeated_fact_summaries(tmp_path: Pa
 
 
 def test_mixed_commercial_and_enterprise_llm_routing_triggers_andon_stop(tmp_path: Path) -> None:
-    """Having an optional Bedrock branch alongside direct commercial ChatOpenAI MUST halt AI-01 and AI-02."""
+    """Having an optional Bedrock branch alongside direct commercial ChatOpenAI MUST halt AP-01 and AP-02."""
     (tmp_path / "router.py").write_text(
         "from langchain_openai import ChatOpenAI\n"
         "from langchain_aws import ChatBedrock\n"
@@ -157,8 +161,8 @@ def test_mixed_commercial_and_enterprise_llm_routing_triggers_andon_stop(tmp_pat
     )
     scan = scan_repository(tmp_path)
     by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
-    assert by_id["AI-01"].status == "ANDON_STOP"
-    assert by_id["AI-02"].status == "ANDON_STOP"
+    assert by_id["AP-01"].status == "ANDON_STOP"
+    assert by_id["AP-02"].status == "ANDON_STOP"
 
 
 def test_insecure_jwt_verification_triggers_andon_stop(tmp_path: Path) -> None:
@@ -170,34 +174,82 @@ def test_insecure_jwt_verification_triggers_andon_stop(tmp_path: Path) -> None:
     )
     scan = scan_repository(tmp_path)
     by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
-    assert by_id["IAM-01"].status == "ANDON_STOP"
+    assert by_id["AP-21"].status == "ANDON_STOP"
 
 
-def test_gemini_request_uses_header_not_query_param(monkeypatch, tmp_path: Path) -> None:
-    from aegis_prep.matcher import _call_gemini_facts_only
+def test_s4_retention_training_question_always_andon_stop_with_reference_facts() -> None:
+    """S4: LLM retention/training opt-out is contractual/org-level and must always ANDON_STOP with reference facts."""
+    scan = scan_repository(FIXTURE_REPO)
+    questions = load_questions(FIXTURE_CSV)
+    by_id = {q.id: q for q in match_questionnaire(questions, scan, offline=True)}
 
-    captured: dict[str, object] = {}
+    ai01 = by_id["AP-01"]
+    assert ai01.status == "ANDON_STOP"
+    assert ai01.answer_draft.startswith("[HUMAN ACTION REQUIRED]")
+    assert "contractual" in (ai01.andon_reason or "").lower() or "organization" in (ai01.andon_reason or "").lower()
+    # Must attach store=False / SDK facts as reference evidence
+    assert len(ai01.citations) >= 1
+    cited_ids = {c.fact_id for c in ai01.citations}
+    assert any(
+        f.fact_id in cited_ids and "llm_response_storage_disabled" in f.control_tags
+        for f in scan.facts
+    )
 
-    class _FakeResp:
-        def __enter__(self):
-            return self
 
-        def __exit__(self, *args):
-            return False
+def test_s5_arbitrary_custom_questions_never_verify_even_with_keyword_overlap() -> None:
+    """S5 / D3 acceptance test: custom questions with keyword overlap MUST ALL halt as ANDON_STOP."""
+    scan = scan_repository(FIXTURE_REPO)
+    adversarial_questions = [
+        QuestionItem(
+            id="CUST-01",
+            category="Security Awareness",
+            question="Do all employees and contractors complete annual security awareness training?",
+        ),
+        QuestionItem(
+            id="CUST-02",
+            category="Network",
+            question="Is a web application firewall (WAF) deployed in front of all internet-facing applications?",
+        ),
+        QuestionItem(
+            id="CUST-03",
+            category="API Keys",
+            question="Are customer API keys subject to key rotation every 90 days?",
+        ),
+        QuestionItem(
+            id="CUST-04",
+            category="Vendor Notice",
+            question="Do you notify customers at least 30 days before engaging new subprocessors?",
+        ),
+        QuestionItem(
+            id="CUST-05",
+            category="AI Training",
+            question="Do you use customer data to train your own machine learning models?",
+        ),
+        # Even using a built-in ID with modified wording MUST halt as ANDON_STOP
+        QuestionItem(
+            id="AP-17",
+            category="Infrastructure & Containers",
+            question="Do production containers run as non-root with read-only rootfs and seccomp?",
+        ),
+    ]
 
-        def read(self) -> bytes:
-            return b'{"candidates":[{"content":{"parts":[{"text":"{}"}]}}]}'
+    evaluated = match_questionnaire(adversarial_questions, scan, offline=True)
+    for item in evaluated:
+        assert item.status == "ANDON_STOP", f"False VERIFIED on custom question {item.id}: {item.question}"
+        assert item.answer_draft.startswith("[HUMAN ACTION REQUIRED]")
 
-    def _fake_urlopen(req, timeout=30):
-        captured["url"] = req.full_url
-        captured["headers"] = {k.lower(): v for k, v in req.header_items()}
-        return _FakeResp()
 
-    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen)
-    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
-    scan = scan_repository(tmp_path)
-    _call_gemini_facts_only([], scan, api_key="test_header_key_value", model="gemini-2.5-flash")
+def test_s10_starter_baseline_ids_ap01_to_ap30_and_no_caiq() -> None:
+    """S10 / D5 acceptance test: built-in 30 questions use AP-01..AP-30 IDs and never claim CAIQ."""
+    from aegis_prep import default_questions
 
-    assert "?key=" not in str(captured["url"])
-    assert "test_header_key_value" not in str(captured["url"])
-    assert captured["headers"].get("x-goog-api-key") == "test_header_key_value"
+    questions = load_questions(None)
+    assert len(questions) == 30
+    assert [q.id for q in questions] == [f"AP-{i:02d}" for i in range(1, 31)]
+    assert "caiq" not in (default_questions.__doc__ or "").lower()
+    for q in questions:
+        assert "caiq" not in q.question.lower()
+        assert "caiq" not in q.category.lower()
+
+
+

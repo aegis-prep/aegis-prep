@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aegis-Prep — Local-First Zero-Retention Security Evidence Room</title>
-  <meta name="description" content="Deterministic local-first CLI that verifies B2B security questionnaires (CAIQ, AI/MCP, IaC) from your codebase with SHA-256 citations, secret redaction, and Jidoka Andon-Stop." />
+  <meta name="description" content="Local-first offline CLI that checks a 30-question AI/SaaS starter baseline against your codebase with SHA-256 file references, secret redaction, and Jidoka Andon-Stop." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%25%27%20stop-color%3D%27%2310b981%27/%3E%3Cstop%20offset%3D%27100%25%27%20stop-color%3D%27%230ea5e9%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%278%27%20fill%3D%27%23070c18%27/%3E%3Cpath%20d%3D%27M16%2026s8-4%208-10V8.5L16%205%208%208.5V16c0%206%208%2010%208%2010z%27%20fill%3D%27url(%23g)%27/%3E%3Cpath%20d%3D%27M12.5%2016l2.3%202.3%204.7-4.8%27%20fill%3D%27none%27%20stroke%3D%27%23070c18%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -555,11 +555,11 @@
         <span class="pill pill-sky">Zero Runtime Dependencies</span>
         <span class="pill pill-slate">Jidoka Andon-Stop Engine</span>
       </div>
-      <h1>Answer B2B Security Questionnaires with <span>Verifiable SHA-256 Code Evidence</span> — Never Hallucinated "Yes"</h1>
+      <h1>Triage B2B Security Questionnaires with <span>SHA-256-Anchored Static Evidence</span> — Local &amp; Offline</h1>
       <p class="hero-desc">
-        Aegis-Prep scans your local Git repository using Python AST analysis plus deterministic TypeScript/JS, Terraform HCL, Dockerfile, and manifest scanners.
-        Every <strong>CODE VERIFIED</strong> claim is anchored to exact file paths, line numbers, and SHA-256 hashes inside a standalone, zero-CDN HTML Evidence Room.
-        Anything unverified or requiring legal/SOC 2 attestation halts cleanly as <strong>ANDON STOP</strong>.
+        Aegis-Prep scans your local repository using Python AST analysis plus heuristic TypeScript/JS, Terraform HCL, Dockerfile, and manifest scanners.
+        Every <strong>PATTERN FOUND IN CODE</strong> draft is anchored to exact file paths, line numbers, and SHA-256 file references inside a standalone, zero-CDN HTML Evidence Room.
+        Anything unverified, risky, custom, or requiring legal/SOC 2 attestation halts cleanly as <strong>ANDON STOP</strong> for human review.
       </p>
       <div class="hero-actions">
         <a class="btn-primary" href="#demos">Explore 4 Live Evidence Rooms</a>
@@ -573,7 +573,7 @@
         <div>
           <div class="section-kicker">Interactive Live Demos · Zero External CDN</div>
           <h2 class="section-title" id="demos-heading">Inspect Real Evidence Room Reports</h2>
-          <p class="section-sub">Every report below was generated 100% offline. Try the NDA-Safe toggle, per-citation snippet viewer, <code>/</code> search, CSV export, and <code>Ctrl+P</code> PDF print mode.</p>
+          <p class="section-sub">Every report below was generated 100% offline with zero embedded source snippets. Try <code>/</code> search, status/category filters, CSV export, and <code>Ctrl+P</code> PDF print mode.</p>
         </div>
       </div>
 
@@ -581,16 +581,16 @@
         <a class="demo-card" href="./demos/sample-ai-saas.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Reference Full-Stack AI SaaS</span>
-              <span class="demo-ratio">14 / 19 VERIFIED</span>
+              <span class="demo-tag">Self-Authored Synthetic Fixture</span>
+              <span class="demo-ratio">12 / 19 MATCHED</span>
             </div>
             <h3>sample_ai_saas (Reference Fixture)</h3>
-            <p>Full-stack AI app with OpenAI ZDR / <code>store=False</code>, Bedrock, Vertex AI, MCP schemas, Terraform KMS/TLS/S3, and an intentional hardcoded key scrubbed to <code>****REDACTED****</code>.</p>
-            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 73.7%;"></div></div>
+            <p>Synthetic full-stack fixture covering MCP schemas/annotations, Terraform KMS/TLS/S3/RDS, non-root Dockerfile, and an intentional test key scrubbed to <code>****REDACTED****</code> — while halting honestly on contractual retention (<code>AP-01</code>) and mixed SDKs (<code>AP-02</code>).</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 63.2%;"></div></div>
             <div class="demo-stats">
               <span>8 files</span>
               <span>30 facts</span>
-              <span>10 subprocessors</span>
+              <span>10 SDK entries</span>
               <span>1 secret redacted</span>
             </div>
           </div>
@@ -600,17 +600,17 @@
         <a class="demo-card" href="./demos/mcp-servers.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Live OSS · TypeScript + Python</span>
-              <span class="demo-ratio">5 / 30 VERIFIED</span>
+              <span class="demo-tag">Live OSS · Commit aeb33c4a7f97</span>
+              <span class="demo-ratio">5 / 30 MATCHED</span>
             </div>
             <h3>modelcontextprotocol/servers</h3>
-            <p>Official MCP reference servers. Deterministically verifies 41 production <code>inputSchema</code> tools, 45 <code>readOnlyHint</code>/<code>destructiveHint</code> boundaries, 7 non-root Dockerfiles, and 16 MCP SDK manifests.</p>
+            <p>Unaffiliated static scan of MCP reference servers. Matches <code>AP-03</code> (SDK inventory), <code>AP-07</code> (<code>inputSchema</code>), <code>AP-08</code> (<code>readOnlyHint</code>/<code>destructiveHint</code>), <code>AP-17</code> (non-root Dockerfiles), and <code>AP-18</code> (explicit version tags).</p>
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 16.7%;"></div></div>
             <div class="demo-stats">
               <span>533 files</span>
-              <span>116 prod facts</span>
-              <span>16 subprocessors</span>
-              <span>309 test/doc skipped</span>
+              <span>129 facts</span>
+              <span>16 SDK entries</span>
+              <span>309 non-prod isolated</span>
             </div>
           </div>
           <span class="demo-cta">Open Evidence Room &rarr;</span>
@@ -619,17 +619,17 @@
         <a class="demo-card" href="./demos/gpt-researcher.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Live OSS · FastAPI + Multi-LLM + IaC</span>
-              <span class="demo-ratio">2 / 30 VERIFIED</span>
+              <span class="demo-tag">Live OSS · Commit 972de01cdb27</span>
+              <span class="demo-ratio">2 / 30 MATCHED</span>
             </div>
             <h3>assafelovic/gpt-researcher</h3>
-            <p>Multi-LLM RAG agent with Terraform &amp; multi-stage Dockerfiles. Verifies subprocessors &amp; VPC security groups while halting on mixed commercial/enterprise LLM routing, floating <code>node:slim</code> tags, and AWS SigV4 URL redaction.</p>
+            <p>Unaffiliated static scan of a multi-LLM FastAPI + Terraform project. Matches <code>AP-03</code> &amp; <code>AP-04</code> while halting 28/30 controls (including mixed commercial/cloud AI SDKs and floating <code>node:slim</code> base images) and scrubbing 3 presigned URL signatures.</p>
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 6.7%;"></div></div>
             <div class="demo-stats">
               <span>949 files</span>
-              <span>45 prod facts</span>
-              <span>21 subprocessors</span>
-              <span>3 SigV4 secrets masked</span>
+              <span>51 facts</span>
+              <span>21 SDK entries</span>
+              <span>3 large · 58 binary skipped</span>
             </div>
           </div>
           <span class="demo-cta">Open Evidence Room &rarr;</span>
@@ -638,17 +638,17 @@
         <a class="demo-card honesty" href="./demos/openai-agents-python.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Anti-Hallucination Benchmark</span>
-              <span class="demo-ratio">1 / 30 VERIFIED · 29 ANDON STOP</span>
+              <span class="demo-tag">Conservative Boundary · a5c9c90380be</span>
+              <span class="demo-ratio">2 / 30 MATCHED · 28 ANDON STOP</span>
             </div>
             <h3>openai/openai-agents-python</h3>
-            <p>A pure Python SDK with 1,449 test &amp; example files. Aegis-Prep refuses to cite unit tests or example Dockerfiles as production proof — honestly halting 29 of 30 controls as <strong>ANDON STOP</strong>.</p>
-            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 3.3%;"></div></div>
+            <p>Unaffiliated static scan of a pure Python SDK with 1,448 test, example, and doc files. Isolates all non-production paths from positive claims and halts 28 of 30 starter controls as <strong>ANDON STOP</strong>.</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 6.7%;"></div></div>
             <div class="demo-stats">
-              <span>1,818 files</span>
-              <span>30 prod facts</span>
-              <span>7 subprocessors</span>
-              <span>0 test/example FPs</span>
+              <span>1,817 files</span>
+              <span>64 facts</span>
+              <span>7 SDK entries</span>
+              <span>1,448 non-prod · 9 binary · 1 symlink</span>
             </div>
           </div>
           <span class="demo-cta">Inspect Honest Andon Stops &rarr;</span>
@@ -661,12 +661,12 @@
         <div>
           <div class="section-kicker">Threat Model &amp; Trust Boundary</div>
           <h2 class="section-title" id="arch-heading">Zero Code Retention Architecture</h2>
-          <p class="section-sub">Raw source files never cross the local security boundary. Optional LLM drafting receives stripped AST metadata only and is policed by a deterministic post-validation guardrail.</p>
+          <p class="section-sub">Raw source files never leave your machine. Aegis-Prep runs 100% offline using only the Python 3.11+ standard library with zero network imports.</p>
         </div>
       </div>
 
       <div class="panel">
-        <svg class="arch-svg" viewBox="0 0 1060 280" role="img" aria-label="Zero Code Retention Architecture Diagram" xmlns="http://www.w3.org/2000/svg">
+        <svg class="arch-svg" viewBox="0 0 800 280" role="img" aria-label="100% Offline Local-First Architecture Diagram" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="boxGrad" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="#162036"/>
@@ -675,76 +675,62 @@
             <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
             </marker>
-            <marker id="arrowSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
-            </marker>
           </defs>
 
           <!-- Local Air-Gapped Trust Boundary -->
-          <rect x="12" y="14" width="760" height="252" rx="14" fill="rgba(16, 185, 129, 0.04)" stroke="#10b981" stroke-width="1.5" stroke-dasharray="7 5"/>
-          <text x="30" y="38" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">LOCAL MACHINE BOUNDARY — 100% OFFLINE DETERMINISTIC CORE (RAW SOURCE NEVER LEAVES DISK)</text>
+          <rect x="12" y="14" width="776" height="252" rx="14" fill="rgba(16, 185, 129, 0.04)" stroke="#10b981" stroke-width="1.5" stroke-dasharray="7 5"/>
+          <text x="30" y="38" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">LOCAL MACHINE BOUNDARY — 100% OFFLINE ENGINE (ZERO NETWORK IMPORTS, RAW CODE NEVER LEAVES DISK)</text>
 
           <!-- Box 1: Target Repo -->
-          <rect x="30" y="64" width="190" height="114" rx="10" fill="url(#boxGrad)" stroke="#24324d" stroke-width="1.2"/>
+          <rect x="30" y="64" width="198" height="114" rx="10" fill="url(#boxGrad)" stroke="#24324d" stroke-width="1.2"/>
           <text x="46" y="88" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">INPUT</text>
-          <text x="46" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Local Git Repo</text>
+          <text x="46" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Local Repository</text>
           <text x="46" y="132" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Py AST · TS/JS · IaC</text>
           <text x="46" y="149" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Dockerfile · Manifests</text>
           <text x="46" y="166" fill="#64748b" font-family="ui-monospace, monospace" font-size="10.5">Non-prod tests isolated</text>
 
           <!-- Arrow 1->2 -->
-          <line x1="220" y1="121" x2="262" y2="121" stroke="#10b981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
+          <line x1="228" y1="121" x2="270" y2="121" stroke="#10b981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
 
           <!-- Box 2: Extractor + Redactor -->
-          <rect x="270" y="64" width="225" height="114" rx="10" fill="url(#boxGrad)" stroke="#10b981" stroke-opacity="0.5" stroke-width="1.2"/>
-          <text x="286" y="88" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">DETERMINISTIC ENGINE</text>
-          <text x="286" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Extractor + Redactor</text>
-          <text x="286" y="132" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">SHA-256 File/Snippet Hash</text>
-          <text x="286" y="149" fill="#fda4af" font-family="ui-monospace, monospace" font-size="11">****REDACTED**** Scrubbing</text>
-          <text x="286" y="166" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Jidoka Andon-Stop Matcher</text>
+          <rect x="278" y="64" width="230" height="114" rx="10" fill="url(#boxGrad)" stroke="#10b981" stroke-opacity="0.5" stroke-width="1.2"/>
+          <text x="294" y="88" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">DETERMINISTIC ENGINE</text>
+          <text x="294" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Extractor + Redactor</text>
+          <text x="294" y="132" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">SHA-256 File References</text>
+          <text x="294" y="149" fill="#fda4af" font-family="ui-monospace, monospace" font-size="11">****REDACTED**** Scrubbing</text>
+          <text x="294" y="166" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Exact Built-In Andon Matcher</text>
 
           <!-- Arrow 2->3 -->
-          <line x1="495" y1="121" x2="537" y2="121" stroke="#10b981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
+          <line x1="508" y1="121" x2="550" y2="121" stroke="#10b981" stroke-width="2" marker-end="url(#arrowEmerald)"/>
 
           <!-- Box 3: Output Artifacts -->
-          <rect x="545" y="64" width="208" height="114" rx="10" fill="url(#boxGrad)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.2"/>
-          <text x="561" y="88" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">STANDALONE ARTIFACTS</text>
-          <text x="561" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Evidence Room HTML</text>
-          <text x="561" y="132" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="11">NDA-Safe Default Toggle</text>
-          <text x="561" y="149" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Zero-CDN · Print/PDF Ready</text>
-          <text x="561" y="166" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">+ scan_facts.json &amp; CSV</text>
+          <rect x="558" y="64" width="212" height="114" rx="10" fill="url(#boxGrad)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.2"/>
+          <text x="574" y="88" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">STANDALONE ARTIFACTS</text>
+          <text x="574" y="110" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="14" font-weight="700">Evidence Room HTML</text>
+          <text x="574" y="132" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="11">Snippets Omitted by Default</text>
+          <text x="574" y="149" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="11">Zero-CDN · Print/PDF Ready</text>
+          <text x="574" y="166" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">+ scan_facts.json &amp; CSV</text>
 
           <!-- Footer note inside local box -->
-          <rect x="30" y="198" width="723" height="50" rx="8" fill="#090f1d" stroke="#1c2840"/>
+          <rect x="30" y="198" width="740" height="50" rx="8" fill="#090f1d" stroke="#1c2840"/>
           <text x="46" y="219" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="11" font-weight="700">JIDOKA INVARIANT:</text>
-          <text x="182" y="219" fill="#cbd5e1" font-family="-apple-system, sans-serif" font-size="12">Zero hallucinated VERIFIED. Missing proof, risk findings, or legal/SOC 2 items always halt as ANDON_STOP.</text>
-          <text x="46" y="237" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Python 3.11+ standard library only · Zero third-party runtime packages · Byte-deterministic manifest SHA-256</text>
-
-          <!-- Optional Hybrid Lane outside airgap -->
-          <line x1="772" y1="121" x2="808" y2="121" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrowSky)"/>
-          <rect x="816" y="54" width="230" height="172" rx="12" fill="rgba(56, 189, 248, 0.05)" stroke="#24324d" stroke-width="1.2"/>
-          <text x="832" y="78" fill="#7dd3fc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">OPTIONAL HYBRID MODE</text>
-          <text x="832" y="100" fill="#f1f5f9" font-family="-apple-system, sans-serif" font-size="13.5" font-weight="700">Facts-Only LLM Drafting</text>
-          <text x="832" y="122" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="11.5">Opt-in only (unset --offline +</text>
-          <text x="832" y="138" fill="#94a3b8" font-family="-apple-system, sans-serif" font-size="11.5">GEMINI_API_KEY configured).</text>
-          <text x="832" y="164" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="10.5">&#x2713; AST metadata only</text>
-          <text x="832" y="181" fill="#fda4af" font-family="ui-monospace, monospace" font-size="10.5">&#x2717; Zero raw code / snippets</text>
-          <text x="832" y="206" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="10.5">&#x2713; Post-validation Andon lock</text>
+          <text x="182" y="219" fill="#cbd5e1" font-family="-apple-system, sans-serif" font-size="12">Missing evidence, risk findings, custom CSV items, or non-code controls always halt as ANDON_STOP.</text>
+          <text x="46" y="237" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">Python 3.11+ standard library only · Zero third-party runtime packages · Zero network imports</text>
         </svg>
       </div>
 
       <div class="pillars">
         <div class="pillar">
-          <h4>True External NDA Mode (<code>--strip-snippets</code>)</h4>
-          <p>Interactive reports open in <em>AST Fact &amp; Hash Only</em> view by default; pass <code>--strip-snippets</code> when sharing externally to physically omit every code snippet block from the HTML DOM.</p>
+          <h4>Snippets Omitted by Default</h4>
+          <p>Both <code>evidence_room_report.html</code> and <code>scan_facts.json</code> omit source code snippets by default — keeping only structured summaries and SHA-256 file references. Pass <code>--include-snippets</code> only when you want redacted code blocks embedded for internal review.</p>
         </div>
         <div class="pillar">
           <h4>Honest Static Boundaries</h4>
-          <p>Aegis-Prep explicitly refuses to verify SOC 2 Type II, penetration tests, DPAs, incident SLAs, or BCDR drills from code — eliminating legal liability from "lying Yes" AI tools.</p>
+          <p>Aegis-Prep explicitly halts on SOC 2 Type II, penetration tests, DPAs, LLM retention policies, incident SLAs, BCDR drills, and custom CSV questions — surfacing them for qualified human review rather than guessing.</p>
         </div>
         <div class="pillar">
-          <h4>Print &amp; PDF Audit Ready</h4>
-          <p>Press <code>Ctrl+P</code> inside any Evidence Room to export a clean white-paper audit dossier with expanded subprocessor tables and intact cryptographic citations.</p>
+          <h4>Print &amp; PDF Ready</h4>
+          <p>Press <code>Ctrl+P</code> inside any Evidence Room to export a clean white-paper summary with expanded dependency tables, Scope &amp; Limitations telemetry, and SHA-256 file references.</p>
         </div>
       </div>
     </section>
@@ -766,7 +752,7 @@
         <pre id="qs-code"><span class="cmd-comment"># 1. Clone and install Aegis-Prep into an isolated virtualenv</span>
 <span class="cmd-prompt">$ </span>git clone https://github.com/aegis-prep/aegis-prep.git &amp;&amp; cd aegis-prep &amp;&amp; uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e .
 
-<span class="cmd-comment"># 2. Scan any local Git repo against the built-in 30-question CAIQ + AI Security baseline</span>
+<span class="cmd-comment"># 2. Scan any local repository against the built-in 30-question AI/SaaS starter baseline</span>
 <span class="cmd-prompt">$ </span>uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --offline
 
 <span class="cmd-comment"># 3. Open your standalone Evidence Room report locally (macOS: open / Linux: xdg-open)</span>

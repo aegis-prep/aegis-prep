@@ -8,20 +8,22 @@ version = "0.1.0"
 description = "Local-first, zero-code-retention B2B security questionnaire verification engine with Jidoka Andon-Stop controls."
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
     {name = "Aegis-Prep Maintainers"}
 ]
-keywords = ["security", "compliance", "caiq", "mcp", "ai-security", "devsecops", "static-analysis"]
+keywords = ["security", "compliance", "questionnaire", "mcp", "ai-security", "devsecops", "static-analysis"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Security",
 ]
 dependencies = []

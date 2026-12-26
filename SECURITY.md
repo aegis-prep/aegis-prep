@@ -22,7 +22,7 @@ We treat the following classes of issues as high-priority security defects under
 
 1. **Secret Redaction Bypass**: Any credential, API key, token, private key, JWT, or embedded password that leaks unredacted into `scan_facts.json` or `evidence_room_report.html`.
 2. **False `VERIFIED` Bypass (Jidoka Failure)**: A crafted file or non-production path (`tests/`, `examples/`, `docs/`) that causes Aegis-Prep to emit `VERIFIED` without valid production evidence or despite contradicting `risk` findings.
-3. **Zero Code Retention Boundary Violation**: Any code path that transmits raw files, code snippets, or telemetry during `--offline` execution, or leaks code snippets in optional hybrid mode (`GEMINI_API_KEY`).
+3. **Zero Code Retention Boundary Violation**: Any code path that opens a network connection or transmits raw files, code snippets, or telemetry. Aegis-Prep has no network code; any such path is a defect.
 4. **Standalone HTML XSS or External Resource Leakage**: Any injection vector in `evidence_room_report.html` or unintended external network/CDN reference.
 
 ## Response & Remediation Process

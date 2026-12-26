@@ -1,4 +1,4 @@
-"""LLM client integrations with explicit Zero Data Retention and enterprise cloud routing."""
+"""LLM client integrations using environment-loaded API keys and cloud AI SDKs."""
 
 from __future__ import annotations
 
@@ -12,15 +12,14 @@ from openai import OpenAI
 
 
 def build_openai_client() -> OpenAI:
-    """Initialize OpenAI client with Zero Data Retention header and env API key."""
+    """Initialize OpenAI client with an environment-loaded API key."""
     return OpenAI(
         api_key=os.environ.get("OPENAI_API_KEY"),
-        default_headers={"X-OpenAI-ZDR": "true"},
     )
 
 
 def summarize_with_openai(prompt: str) -> Any:
-    """Invoke OpenAI responses API with store=False to opt out of data storage/training."""
+    """Invoke OpenAI responses API with store=False to disable response storage on this call."""
     client = build_openai_client()
     return client.responses.create(
         model="gpt-4.1-mini",
@@ -30,15 +29,14 @@ def summarize_with_openai(prompt: str) -> Any:
 
 
 def build_anthropic_client() -> Anthropic:
-    """Initialize Anthropic client with zero-data-retention header."""
+    """Initialize Anthropic client with an environment-loaded API key."""
     return Anthropic(
         api_key=os.environ.get("ANTHROPIC_API_KEY"),
-        default_headers={"anthropic-beta": "zero-data-retention-2025-01-01"},
     )
 
 
 def build_vertex_client() -> genai.Client:
-    """Route Gemini workloads through Google Cloud Vertex AI enterprise governance."""
+    """Initialize Google Cloud Vertex AI SDK client."""
     return genai.Client(
         vertexai=True,
         project=os.environ.get("GCP_PROJECT_ID", "acme-prod-ai"),
@@ -47,5 +45,5 @@ def build_vertex_client() -> genai.Client:
 
 
 def build_bedrock_client():
-    """Route enterprise Claude/Titan workloads through AWS Bedrock."""
+    """Initialize AWS Bedrock runtime SDK client."""
     return boto3.client("bedrock-runtime", region_name="us-east-1")

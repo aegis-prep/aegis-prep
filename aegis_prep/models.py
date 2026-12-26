@@ -24,8 +24,11 @@ class Fact:
     redactions_applied: int = 0
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+    def to_dict(self, *, include_snippets: bool = True) -> dict[str, Any]:
+        data = asdict(self)
+        if not include_snippets:
+            data.pop("redacted_snippet", None)
+        return data
 
 
 @dataclass(slots=True)
@@ -40,8 +43,11 @@ class Subprocessor:
     line_number: int
     file_sha256: str
 
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+    def to_dict(self, *, include_snippets: bool = True) -> dict[str, Any]:
+        data = asdict(self)
+        if not include_snippets:
+            data.pop("redacted_snippet", None)
+        return data
 
 
 @dataclass(slots=True)
@@ -57,7 +63,7 @@ class ScanResult:
     facts: list[Fact]
     stats: dict[str, Any]
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, include_snippets: bool = True) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
             "tool": self.tool,
@@ -65,7 +71,7 @@ class ScanResult:
             "repository": self.repository,
             "file_hashes": self.file_hashes,
             "subprocessors": [s.to_dict() for s in self.subprocessors],
-            "facts": [f.to_dict() for f in self.facts],
+            "facts": [f.to_dict(include_snippets=include_snippets) for f in self.facts],
             "stats": self.stats,
         }
 
@@ -95,8 +101,11 @@ class EvidenceCitation:
     redacted_snippet: str
     redactions_applied: int = 0
 
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+    def to_dict(self, *, include_snippets: bool = True) -> dict[str, Any]:
+        data = asdict(self)
+        if not include_snippets:
+            data.pop("redacted_snippet", None)
+        return data
 
 
 @dataclass(slots=True)
@@ -107,14 +116,14 @@ class EvaluatedQuestion:
     category: str
     question: str
     status: str  # "VERIFIED" | "ANDON_STOP"
-    matcher_mode: str  # "deterministic_offline" | "gemini_facts_only" | "gemini_andon_override"
+    matcher_mode: str  # "deterministic_offline"
     matched_rule: str
     answer_draft: str
     andon_reason: str | None = None
     human_action_checklist: list[str] = field(default_factory=list)
     citations: list[EvidenceCitation] = field(default_factory=list)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, include_snippets: bool = True) -> dict[str, Any]:
         return {
             "id": self.id,
             "category": self.category,
@@ -125,5 +134,5 @@ class EvaluatedQuestion:
             "answer_draft": self.answer_draft,
             "andon_reason": self.andon_reason,
             "human_action_checklist": self.human_action_checklist,
-            "citations": [c.to_dict() for c in self.citations],
+            "citations": [c.to_dict(include_snippets=include_snippets) for c in self.citations],
         }

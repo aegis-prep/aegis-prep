@@ -18,7 +18,7 @@ from aegis_prep.redactor import REDACTED_TOKEN, detect_secret_matches, redact_te
         ('STRIPE = "' + "sk_live_" + '51H7x9y2z3a4b5c6d7e8f9g0h"', "sk_live_" + "51H7x9y2z3a4b5c6d7e8f9g0h"),
         (
             'DB_URL = "postgresql://admin:Sup3rS3cretP@ss@db.internal:5432/prod"',
-            "Sup3rS3cretP",
+            "Sup3rS3cretP@ss",
         ),
         (
             'Authorization: Bearer ' + "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0." + "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
@@ -49,7 +49,11 @@ def test_redact_multiline_pem_private_key() -> None:
 
 
 def test_safe_placeholders_not_over_redacted() -> None:
-    safe_code = 'api_key = os.environ.get("OPENAI_API_KEY")\npassword = "your_password_here"'
+    safe_code = (
+        'api_key = os.environ.get("OPENAI_API_KEY")\n'
+        'password = "your_password_here"\n'
+        "OPENAI_API_KEY: fake-for-tests\n"
+    )
     redacted, count = redact_text(safe_code)
     assert count == 0
     assert redacted == safe_code
@@ -110,3 +114,151 @@ def test_aws_presigned_url_security_token_redacted() -> None:
     assert cred_id not in redacted
     assert "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" not in redacted
     assert REDACTED_TOKEN in redacted
+
+
+def test_s1_env_secrets_redacted_in_scan_html_and_json(tmp_path) -> None:
+    """S1: .env-style secrets MUST be redacted before line-number prefixing so plaintext never leaks."""
+    from aegis_prep.cli import run_scan
+
+    secret_pw = "MyPlaintextEnvPassword123"
+    secret_wh = "whsec_" + "abcdefghijklmnop"
+    (tmp_path / "prod.env").write_text(
+        f"# prod env\nDB_PASSWORD={secret_pw}\nSTRIPE_WEBHOOK_SECRET={secret_wh}\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out"
+    run_scan(tmp_path, None, out_dir, offline=True, include_snippets=True)
+
+    facts_text = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+    html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+
+    assert secret_pw not in facts_text
+    assert secret_wh not in facts_text
+    assert secret_pw not in html_text
+    assert secret_wh not in html_text
+    assert REDACTED_TOKEN in facts_text
+    assert REDACTED_TOKEN in html_text
+
+
+def test_s1_require_redaction_invariant_raises_on_zero_redactions() -> None:
+    from aegis_prep.extractor import _FactCollector
+
+    collector = _FactCollector()
+    with pytest.raises(RuntimeError, match="redactions_applied == 0"):
+        collector.add(
+            domain="iac_encryption_infra",
+            prefix="SEC",
+            control_tags=["hardcoded_secret_detected"],
+            summary="No secret here",
+            signal="risk",
+            file_path="a.txt",
+            line_start=1,
+            line_end=1,
+            file_sha256="0" * 64,
+            lines=["plain_text = 1"],
+            require_redaction=True,
+        )
+
+
+def test_s2_pem_private_key_body_never_leaks_even_when_truncated(tmp_path) -> None:
+    """S2: PEM key body lines MUST NEVER appear in scan outputs or truncated redact_text() results."""
+    from aegis_prep.cli import run_scan
+
+    body_lines = [
+        "MIIEowIBAAKCAQEA7VJTUt9Us8cKjMzEfYyjiWA4R4M2bS1fWIcPm1CtZZ01",
+        "MIIEowIBAAKCAQEA7VJTUt9Us8cKjMzEfYyjiWA4R4M2bS1fWIcPm1CtZZ02",
+        "MIIEowIBAAKCAQEA7VJTUt9Us8cKjMzEfYyjiWA4R4M2bS1fWIcPm1CtZZ03",
+        "MIIEowIBAAKCAQEA7VJTUt9Us8cKjMzEfYyjiWA4R4M2bS1fWIcPm1CtZZ04",
+        "MIIEowIBAAKCAQEA7VJTUt9Us8cKjMzEfYyjiWA4R4M2bS1fWIcPm1CtZZ05",
+    ]
+    pem_full = (
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        + "\n".join(body_lines)
+        + "\n-----END RSA PRIVATE KEY-----\n"
+    )
+    (tmp_path / "server.key").write_text(pem_full, encoding="utf-8")
+    out_dir = tmp_path / "out"
+    run_scan(tmp_path, None, out_dir, offline=True, include_snippets=True)
+
+    facts_text = (out_dir / "scan_facts.json").read_text(encoding="utf-8")
+    html_text = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    for bl in body_lines:
+        assert bl not in facts_text
+        assert bl not in html_text
+    assert "[PEM private key omitted]" in facts_text
+
+    # Also verify redact_text() masks truncated PEM (BEGIN + base64 without END)
+    truncated = "-----BEGIN RSA PRIVATE KEY-----\n" + "\n".join(body_lines[:3])
+    redacted, count = redact_text(truncated)
+    assert count >= 1
+    for bl in body_lines[:3]:
+        assert bl not in redacted
+
+
+def test_p2_2_connection_string_placeholders_ignored_and_presigned_urls_separated(tmp_path) -> None:
+    """P2-2: Connection string placeholders must not be flagged; presigned URLs are separate non-blocking facts."""
+    from aegis_prep.extractor import scan_repository
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    # 1. Placeholder connection strings MUST NOT be treated as secrets
+    placeholders = [
+        'DB_URL = "postgresql://user:password@db.internal:5432/app"',
+        'DB_URL = "postgresql://user:pass@db.internal:5432/app"',
+        'DB_URL = "postgresql://admin:RealLookingPass99@localhost:5432/dev"',
+        'DB_URL = "mongodb://alice:SomePass123@example.com:27017/test"',
+    ]
+    for sample in placeholders:
+        assert detect_secret_matches(sample) == [], f"False secret match on placeholder: {sample}"
+        redacted, cnt = redact_text(sample)
+        assert cnt == 0, f"Unexpected redaction on placeholder: {sample}"
+        assert redacted == sample
+
+    # 2. Presigned URL in a repo with clean env-loaded API keys MUST be redacted AND classified as presigned_url_signature
+    #    (NOT hardcoded_secret_detected, so AP-04 is not blocked by an expired presigned screenshot URL)
+    (tmp_path / "app.py").write_text(
+        'import os\nKEY = os.environ.get("OPENAI_API_KEY")\n'
+        'IMG = "https://s3.amazonaws.com/bucket/a.png?X-Amz-Credential=ASIA1234567890ABCDEF%2F2026%2Fus-east-1&X-Amz-Signature=abcdef0123456789abcdef0123456789&X-Amz-Security-Token=FwoGZXIvYXdzEFAKE1234567890TOKEN"\n',
+        encoding="utf-8",
+    )
+    scan = scan_repository(tmp_path)
+    all_tags = {t for f in scan.facts for t in f.control_tags}
+    assert "presigned_url_signature" in all_tags
+    assert "hardcoded_secret_detected" not in all_tags
+    # Sensitive tokens must still be scrubbed
+    for f in scan.facts:
+        assert "FwoGZXIvYXdzEFAKE1234567890TOKEN" not in f.redacted_snippet
+        assert "ASIA1234567890ABCDEF" not in f.redacted_snippet
+
+    by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+    assert by_id["AP-04"].status == "VERIFIED"
+
+
+@pytest.mark.parametrize(
+    ("raw_line", "forbidden_value"),
+    [
+        ('{"api_key": "json_secret_value_123456"}', "json_secret_value_123456"),
+        ('OPENAI_API_KEY = "prefixed_secret_value_99"', "prefixed_secret_value_99"),
+        ("password: yaml_plain_secret_value_42", "yaml_plain_secret_value_42"),
+        ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
+        ("Authorization: Basic YWRtaW46c3VwZXJzZWNyZXRwYXNz", "YWRtaW46c3VwZXJzZWNyZXRwYXNz"),
+    ],
+)
+def test_a1_expanded_redactor_patterns(raw_line: str, forbidden_value: str) -> None:
+    """A1: JSON keys, prefixed var names, YAML unquoted password, unquoted aws_secret_access_key, Basic auth."""
+    redacted, count = redact_text(raw_line)
+    assert count >= 1
+    assert REDACTED_TOKEN in redacted
+    assert forbidden_value not in redacted
+    assert detect_secret_matches(raw_line)
+
+
+def test_a1_connection_string_password_containing_at_sign_fully_redacted() -> None:
+    raw = 'DB_URL = "postgresql://admin:Sup3rS3cretP@ss@db.internal:5432/prod"'
+    redacted, count = redact_text(raw)
+    assert count == 1
+    assert "Sup3rS3cretP" not in redacted
+    assert "@ss" not in redacted
+    assert "postgresql://admin:****REDACTED****@db.internal:5432/prod" in redacted
+
+
+

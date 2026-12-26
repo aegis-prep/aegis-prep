@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -36,7 +35,7 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_cmd.add_argument(
         "--questions",
         default=None,
-        help="Optional path to buyer questionnaire CSV (defaults to built-in 30 CAIQ+AI questions).",
+        help="Optional path to buyer questionnaire CSV (defaults to built-in 30-question AI/SaaS starter baseline).",
     )
     scan_cmd.add_argument(
         "--out",
@@ -46,17 +45,28 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_cmd.add_argument(
         "--offline",
         action="store_true",
-        help="Force 100%% offline deterministic matching (never calls external LLM APIs).",
+        help="No-op compatibility flag (Aegis-Prep always runs 100%% offline with zero network calls).",
+    )
+    scan_cmd.add_argument(
+        "--include-snippets",
+        action="store_true",
+        help="Include redacted code snippets in scan_facts.json and evidence_room_report.html (omitted by default).",
     )
     scan_cmd.add_argument(
         "--strip-snippets",
         action="store_true",
-        help="Physically omit all source code snippets from evidence_room_report.html for strict external NDA sharing.",
+        help="Deprecated (snippets are now omitted by default; kept only for compatibility).",
     )
     scan_cmd.add_argument(
-        "--gemini-model",
-        default="gemini-2.5-flash",
-        help="Gemini model name when GEMINI_API_KEY is set and --offline is omitted.",
+        "--demo-disclaimer",
+        default=None,
+        help="Optional disclaimer banner text rendered at the top of the HTML report.",
+    )
+    scan_cmd.add_argument(
+        "--fail-on",
+        choices=("none", "risk", "andon"),
+        default="none",
+        help="CI exit-code gate: none (default: exit 0 on scan success), risk (exit 2 if any risk finding), andon (exit 2 on risk, exit 1 on ANDON_STOP). Input errors always exit 3.",
     )
 
     return parser
@@ -67,21 +77,16 @@ def run_scan(
     questions_csv: str | Path | None,
     out_dir: str | Path,
     *,
-    offline: bool = False,
-    gemini_model: str = "gemini-2.5-flash",
-    strip_snippets: bool = False,
+    offline: bool = True,
+    include_snippets: bool = False,
+    demo_disclaimer: str | None = None,
 ) -> dict[str, object]:
-    """Execute the full scan -> match -> emit pipeline and return summary metadata."""
+    """Execute the full offline scan -> match -> emit pipeline and return summary metadata."""
+    _ = offline
     scan_result = scan_repository(repo)
     questions = load_questions(questions_csv)
 
-    effective_offline = offline or not bool(os.environ.get("GEMINI_API_KEY", "").strip())
-    evaluated = match_questionnaire(
-        questions,
-        scan_result,
-        offline=effective_offline,
-        gemini_model=gemini_model,
-    )
+    evaluated = match_questionnaire(questions, scan_result, offline=True)
 
     output_path = Path(out_dir).resolve()
     output_path.mkdir(parents=True, exist_ok=True)
@@ -89,22 +94,29 @@ def run_scan(
     facts_path = output_path / "scan_facts.json"
     html_path = output_path / "evidence_room_report.html"
 
-    # Persist scan_facts.json with full facts + evaluation summary
-    payload = scan_result.to_dict()
+    # Persist scan_facts.json (omits redacted_snippet by default unless include_snippets=True)
+    payload = scan_result.to_dict(include_snippets=include_snippets)
+    payload["tool"]["include_snippets"] = include_snippets
     payload["questionnaire_summary"] = {
         "total_questions": len(evaluated),
         "verified_count": sum(1 for q in evaluated if q.status == "VERIFIED"),
         "andon_stop_count": sum(1 for q in evaluated if q.status == "ANDON_STOP"),
-        "offline_mode": effective_offline,
-        "results": [q.to_dict() for q in evaluated],
+        "offline_mode": True,
+        "results": [q.to_dict(include_snippets=include_snippets) for q in evaluated],
     }
     facts_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    html_content = build_html_report(scan_result, evaluated, strip_snippets=strip_snippets)
+    html_content = build_html_report(
+        scan_result,
+        evaluated,
+        include_snippets=include_snippets,
+        demo_disclaimer=demo_disclaimer,
+    )
     html_path.write_text(html_content, encoding="utf-8")
 
     verified = sum(1 for q in evaluated if q.status == "VERIFIED")
     andon = len(evaluated) - verified
+    risk_facts_count = sum(1 for f in scan_result.facts if f.signal == "risk")
 
     return {
         "facts_path": str(facts_path),
@@ -114,10 +126,11 @@ def run_scan(
         "total_facts": scan_result.stats["total_facts"],
         "subprocessors_count": scan_result.stats["subprocessors_count"],
         "redactions_applied": scan_result.stats["total_redactions_applied"],
+        "risk_facts_count": risk_facts_count,
         "total_questions": len(evaluated),
         "verified_count": verified,
         "andon_stop_count": andon,
-        "offline_mode": effective_offline,
+        "offline_mode": True,
     }
 
 
@@ -126,29 +139,42 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "scan":
-        summary = run_scan(
-            repo=args.repo,
-            questions_csv=args.questions,
-            out_dir=args.out,
-            offline=args.offline,
-            gemini_model=args.gemini_model,
-            strip_snippets=args.strip_snippets,
-        )
-        mode_str = "OFFLINE DETERMINISTIC" if summary["offline_mode"] else "GEMINI FACTS-ONLY (ZERO CODE)"
-        print(f"[Aegis-Prep] Mode: {mode_str}")
+        if args.strip_snippets:
+            print(
+                "[Aegis-Prep] Warning: --strip-snippets is deprecated; code snippets are now omitted by default.",
+                file=sys.stderr,
+            )
+        try:
+            summary = run_scan(
+                repo=args.repo,
+                questions_csv=args.questions,
+                out_dir=args.out,
+                offline=True,
+                include_snippets=args.include_snippets and not args.strip_snippets,
+                demo_disclaimer=args.demo_disclaimer,
+            )
+        except (FileNotFoundError, ValueError, OSError) as exc:
+            print(f"[Aegis-Prep] Error: {exc}", file=sys.stderr)
+            return 3
+        print("[Aegis-Prep] Mode: OFFLINE DETERMINISTIC")
         print(f"[Aegis-Prep] Scanned {summary['files_scanned']} files | Manifest SHA-256: {summary['manifest_sha256'][:16]}...")
         print(
             f"[Aegis-Prep] Extracted {summary['total_facts']} facts | "
-            f"{summary['subprocessors_count']} subprocessors | "
+            f"{summary['subprocessors_count']} detected third-party SDKs | "
             f"{summary['redactions_applied']} secret redaction(s)"
         )
         print(
-            f"[Aegis-Prep] Questionnaire: {summary['verified_count']} CODE VERIFIED / "
+            f"[Aegis-Prep] Questionnaire: {summary['verified_count']} PATTERN FOUND IN CODE / "
             f"{summary['andon_stop_count']} ACTION REQUIRED (ANDON STOP) "
             f"(Total: {summary['total_questions']})"
         )
         print(f"[Aegis-Prep] Wrote: {summary['facts_path']}")
         print(f"[Aegis-Prep] Wrote: {summary['html_path']}")
+
+        if args.fail_on in ("risk", "andon") and int(summary["risk_facts_count"]) > 0:
+            return 2
+        if args.fail_on == "andon" and int(summary["andon_stop_count"]) > 0:
+            return 1
         return 0
 
     return 1

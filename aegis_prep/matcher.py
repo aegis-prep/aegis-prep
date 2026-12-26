@@ -9,14 +9,9 @@ Core Jidoka Principle (Andon Stop):
 from __future__ import annotations
 
 import csv
-import json
-import os
 import re
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from aegis_prep.default_questions import DEFAULT_QUESTIONS
 from aegis_prep.models import EvaluatedQuestion, EvidenceCitation, Fact, QuestionItem, ScanResult
@@ -26,125 +21,130 @@ from aegis_prep.models import EvaluatedQuestion, EvidenceCitation, Fact, Questio
 class _RubricRule:
     rule_id: str
     topic: str
-    pattern: re.Pattern[str]
     required_any_tags: tuple[str, ...]
     blocking_tags: tuple[str, ...] = ()
+    always_andon: bool = False
+    reference_tags: tuple[str, ...] = ()
     verified_intro: str = ""
     andon_missing_reason: str = ""
     andon_blocked_reason: str = ""
     checklist: tuple[str, ...] = ()
 
 
-# Questions that inherently require human/organizational attestation outside source code.
-_HUMAN_ONLY_ATTESTATION_PATTERNS: tuple[tuple[str, re.Pattern[str], str, tuple[str, ...]], ...] = (
-    (
-        "SOC2_ISO_CERT",
-        re.compile(r"\b(soc\s*2|iso/?iec\s*27001|iso\s*27001|hipaa\s+attestation|pci[\s-]*dss|fedramp)\b", re.I),
-        "Compliance certifications (SOC 2 Type II, ISO 27001, etc.) are external auditor attestations and cannot be proven solely from source code.",
-        (
+@dataclass(frozen=True, slots=True)
+class _HumanAttestationRule:
+    rule_id: str
+    reason: str
+    checklist: tuple[str, ...]
+
+
+# Controls that inherently require human/organizational attestation outside source code.
+_HUMAN_ATTESTATION_RULES: dict[str, _HumanAttestationRule] = {
+    "SOC2_ISO_CERT": _HumanAttestationRule(
+        rule_id="SOC2_ISO_CERT",
+        reason="Compliance certifications (SOC 2 Type II, ISO 27001, etc.) are external auditor attestations and cannot be proven solely from source code.",
+        checklist=(
             "Attach the latest independent auditor report or bridge letter (SOC 2 Type II / ISO 27001 certificate).",
-            "Confirm validity period and scope coverage for the target AI SaaS product.",
+            "Confirm validity period and scope coverage for the target product.",
         ),
     ),
-    (
-        "PENTEST_REPORT",
-        re.compile(r"\b(penetration\s+tests?|pen[\s-]*tests?|red[\s-]*team(?:ing)?|adversarial\s+red)\b", re.I),
-        "Third-party penetration tests and adversarial red-team exercises require signed external assessment reports not stored in source code.",
-        (
+    "PENTEST_REPORT": _HumanAttestationRule(
+        rule_id="PENTEST_REPORT",
+        reason="Third-party penetration tests and adversarial red-team exercises require signed external assessment reports not stored in source code.",
+        checklist=(
             "Attach the executive summary of the most recent independent penetration test / AI red-team report.",
             "Confirm remediation status of any Critical/High findings.",
         ),
     ),
-    (
-        "DPA_LEGAL_CONTRACT",
-        re.compile(r"\b(data\s+processing\s+agreements?|dpas?|baas?|signed\s+.*addend(?:um|a)|cyber\s+insurance|background\s+checks?)\b", re.I),
-        "Executed legal agreements (DPAs, ZDR addenda, BAAs), insurance certificates, and HR vetting cannot be verified from source code.",
-        (
-            "Verify executed DPAs and Zero Data Retention addenda with each listed subprocessor.",
+    "DPA_LEGAL_CONTRACT": _HumanAttestationRule(
+        rule_id="DPA_LEGAL_CONTRACT",
+        reason="Executed legal agreements (DPAs, data-retention addenda, BAAs), insurance certificates, and HR vetting cannot be verified from source code.",
+        checklist=(
+            "Verify executed DPAs and data-retention terms with each listed third-party vendor.",
             "Upload legal/procurement attestation or link to the trust center packet.",
         ),
     ),
-    (
-        "INCIDENT_RESPONSE_BCDR",
-        re.compile(r"\b(incident\s+response\s+plans?|breach\s+notification\s+slas?|bcdr|failover\s+drills?|disaster\s+recovery\s+drills?|tabletop\s+exercises?)\b", re.I),
-        "Operational SLAs, Incident Response Plans, and DR drill records are governance artifacts outside application source code.",
-        (
+    "INCIDENT_RESPONSE_BCDR": _HumanAttestationRule(
+        rule_id="INCIDENT_RESPONSE_BCDR",
+        reason="Operational SLAs, Incident Response Plans, and DR drill records are governance artifacts outside application source code.",
+        checklist=(
             "Provide the current Incident Response Policy and documented customer notification SLA (e.g., 24h/72h).",
             "Attach evidence/date of the most recent BCDR failover test.",
         ),
     ),
-    (
-        "OFFBOARDING_ACCESS_REVIEW",
-        re.compile(r"\b(quarterly\s+.*access|access\s+.*reviewed\s+quarterly|employee\s+offboarding|revoked\s+within\s+\d+\s+hours)\b", re.I),
-        "Periodic user access reviews and HR offboarding SLAs are operational IAM controls that cannot be proven by repository static analysis.",
-        (
+    "OFFBOARDING_ACCESS_REVIEW": _HumanAttestationRule(
+        rule_id="OFFBOARDING_ACCESS_REVIEW",
+        reason="Periodic user access reviews and HR offboarding SLAs are operational IAM controls that cannot be proven by repository static analysis.",
+        checklist=(
             "Attach latest quarterly production access review sign-off log.",
             "Document IdP/HRIS offboarding deprovisioning SLA evidence.",
         ),
     ),
-    (
-        "RIGHT_TO_ERASURE_SLA",
-        re.compile(r"\b(right[\s-]*to[\s-]*erasure|permanently\s+deleted\s+within\s+\d+\s+days|contract\s+termination.*delet)\b", re.I),
-        "End-to-end customer data deletion SLAs across backups, logs, and subprocessors require operational runbook verification.",
-        (
+    "RIGHT_TO_ERASURE_SLA": _HumanAttestationRule(
+        rule_id="RIGHT_TO_ERASURE_SLA",
+        reason="End-to-end customer data deletion SLAs across backups, logs, and external vendors require operational runbook verification.",
+        checklist=(
             "Verify automated tenant purge workflow and backup expiration windows.",
             "Confirm written data deletion SLA and certificate of destruction process.",
         ),
     ),
-)
+    "HUMAN_OPERATIONAL_REVIEW": _HumanAttestationRule(
+        rule_id="HUMAN_OPERATIONAL_REVIEW",
+        reason="This control requires operational, architectural, or runtime verification outside static repository analysis.",
+        checklist=(
+            "Review internal security policies, architecture diagrams, CI/CD pipelines, or runtime cloud settings.",
+            "Provide an owner-verified response and attach supporting evidence before submission.",
+        ),
+    ),
+}
 
 _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="LLM_ZDR_OPT_OUT",
-        topic="LLM Training Opt-Out & Zero Data Retention",
-        pattern=re.compile(
-            r"\b(train(?:ing)?|opt[\s-]*out|zero\s+data\s+retention|zdr|store\s*=\s*false|disable\s+upstream\s+llm|data\s+storage/retention)\b",
-            re.I,
+        topic="LLM Training Opt-Out & Data Retention Policy",
+        required_any_tags=(),
+        always_andon=True,
+        reference_tags=("llm_response_storage_disabled", "llm_data_retention_enabled", "llm_sdk_detected"),
+        andon_missing_reason=(
+            "Data retention and model training opt-out are governed by provider contracts and organization-level "
+            "account settings, and cannot be proven from source code alone."
         ),
-        required_any_tags=("llm_training_opt_out", "zero_data_retention"),
-        blocking_tags=("llm_data_retention_enabled", "llm_direct_commercial_without_zdr"),
-        verified_intro="Upstream LLM data storage and provider model training are explicitly disabled in code.",
-        andon_missing_reason="No explicit LLM training opt-out (`store=False`, ZDR header, Vertex AI, or AWS Bedrock) was found in the scanned codebase.",
-        andon_blocked_reason="Conflicting LLM retention configuration (`store=True`) or direct commercial LLM SDK calls without ZDR headers were detected, blocking full verification.",
         checklist=(
-            "Set `store=False` / ZDR headers on all commercial LLM clients or route all traffic through enterprise Vertex AI / AWS Bedrock endpoints.",
-            "Confirm enterprise Zero Data Retention (ZDR) contractual addendum is active on provider accounts.",
+            "Verify executed contractual data-retention / training opt-out terms in each LLM provider's enterprise console.",
+            "Review any referenced per-call `store=False` flags and detected LLM SDKs below to confirm runtime alignment.",
         ),
     ),
     _RubricRule(
         rule_id="LLM_ENTERPRISE_ENDPOINT",
-        topic="Enterprise Cloud AI Endpoints (Bedrock / Vertex AI / Azure OpenAI)",
-        pattern=re.compile(r"\b(enterprise[\s-]*managed\s+cloud\s+ai|bedrock|vertex\s*ai|azure\s+openai)\b", re.I),
+        topic="Detected Cloud AI / LLM SDKs",
         required_any_tags=("enterprise_ai_endpoint",),
-        blocking_tags=("llm_direct_commercial_without_zdr",),
-        verified_intro="LLM inference is routed through enterprise-managed cloud AI endpoints verified in application code.",
-        andon_missing_reason="No enterprise cloud AI endpoint configuration (AWS Bedrock, Google Vertex AI, or Azure OpenAI) was detected in the repository.",
-        andon_blocked_reason="Mixed LLM routing detected: direct commercial LLM SDK clients without ZDR headers coexist alongside optional enterprise endpoints.",
+        blocking_tags=("llm_direct_commercial_client",),
+        verified_intro="Detected cloud AI SDK integrations in application code (confirm runtime routing and account policies separately).",
+        andon_missing_reason="No cloud AI SDK configuration (AWS Bedrock, Google Vertex AI, or Azure OpenAI) was detected in the repository.",
+        andon_blocked_reason="Mixed LLM SDKs detected: direct commercial or custom-endpoint LLM clients coexist alongside cloud AI SDKs; static code cannot confirm all traffic uses managed cloud endpoints.",
         checklist=(
-            "Verify whether production traffic is strictly pinned to enterprise Bedrock/Vertex AI/Azure endpoints or also uses direct commercial APIs.",
-            "If direct commercial APIs are used in production, configure ZDR headers / `store=False` and attach enterprise ZDR documentation.",
+            "Review the list of detected LLM SDKs below and confirm which endpoints carry production customer data.",
+            "Verify contractual data-handling terms for every active LLM provider endpoint.",
         ),
     ),
     _RubricRule(
         rule_id="SUBPROCESSOR_INVENTORY",
-        topic="Third-Party Subprocessor Inventory",
-        pattern=re.compile(r"\b(subprocessors?|third[\s-]*party\s+ai.*inventory|vendor\s+inventory|external\s+.*sdks?)\b", re.I),
+        topic="Detected third-party SDKs",
         required_any_tags=("subprocessors_inventory",),
-        verified_intro="Third-party AI, cloud, database, and observability subprocessors were deterministically inventoried from repository dependency manifests.",
-        andon_missing_reason="No supported dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`) with identifiable subprocessors were found.",
+        verified_intro="Third-party AI, cloud, database, and observability SDKs were inventoried from supported repository dependency manifests.",
+        andon_missing_reason="No supported dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`) with identifiable third-party SDKs were found.",
         checklist=(
-            "Review and publish the complete external subprocessor list including non-code SaaS vendors.",
+            "Review and publish the complete external vendor list including non-code SaaS vendors.",
         ),
     ),
     _RubricRule(
         rule_id="SECRET_HYGIENE",
         topic="Secret Management & Zero Hardcoded Credentials",
-        pattern=re.compile(r"\b(hardcoded\s+secrets?|hardcoded\s+credentials?|api\s+keys?\s+loaded|secrets?\s+manager|environment\s+variables?)\b", re.I),
         required_any_tags=("secret_management_env_only", "secret_manager_used"),
         blocking_tags=("hardcoded_secret_detected",),
-        verified_intro="Static credential analysis confirmed runtime secret retrieval via environment/secrets manager with zero hardcoded credentials in source code.",
-        andon_missing_reason="Could not verify environment-based or secrets-manager credential loading across the repository.",
-        andon_blocked_reason="Hardcoded credential/API key pattern(s) were detected in the repository and automatically redacted. Verification halted by Jidoka Andon Stop.",
+        verified_intro="Static credential pattern scan found runtime secret retrieval via environment/secrets manager with no matching hardcoded credential patterns.",
+        andon_missing_reason="Could not detect environment-based or secrets-manager credential loading across the repository.",
+        andon_blocked_reason="Hardcoded credential/API key pattern(s) were detected in the repository and automatically redacted. Halted by Jidoka Andon Stop.",
         checklist=(
             "Immediately rotate any exposed credentials detected in source code and purge them from Git history.",
             "Replace literal secrets with runtime environment variables or cloud Secrets Manager lookups.",
@@ -153,9 +153,8 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="MCP_INPUT_SCHEMA",
         topic="MCP / Agent Tool Input Schema Boundaries",
-        pattern=re.compile(r"\b(mcp.*schemas?|tool.*input\s+schemas?|structured\s+input\s+schemas?|constrain\s+tool\s+parameters)\b", re.I),
         required_any_tags=("mcp_input_schema",),
-        verified_intro="AI agent / MCP tools are declared with explicit structured `inputSchema` definitions constraining tool arguments.",
+        verified_intro="AI agent / MCP tools are declared with structured `inputSchema` definitions constraining tool arguments.",
         andon_missing_reason="No MCP or agent tool definitions with explicit `inputSchema` validation were found in the codebase.",
         checklist=(
             "Define JSON Schema (`inputSchema`) validation for every agent/MCP tool exposed to LLMs.",
@@ -164,9 +163,8 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="MCP_TOOL_ANNOTATIONS",
         topic="MCP Tool Boundary Annotations (readOnlyHint / destructiveHint)",
-        pattern=re.compile(r"\b(readonlyhint|destructivehint|boundary\s+annotations?|read[\s-]*only\s+operations\s+from\s+state[\s-]*mutating)\b", re.I),
         required_any_tags=("mcp_tool_annotations", "mcp_readonly_boundary"),
-        verified_intro="MCP / agent tool definitions explicitly declare `readOnlyHint` and `destructiveHint` boundary metadata.",
+        verified_intro="MCP / agent tool definitions declare `readOnlyHint` and/or `destructiveHint` boundary metadata.",
         andon_missing_reason="No MCP tool boundary annotations (`readOnlyHint` / `destructiveHint`) were detected in the repository.",
         checklist=(
             "Add `readOnlyHint` and `destructiveHint` annotations to all MCP tools.",
@@ -175,33 +173,32 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     ),
     _RubricRule(
         rule_id="NO_DANGEROUS_EXEC",
-        topic="Avoidance of Arbitrary Shell / Dynamic Code Execution",
-        pattern=re.compile(r"\b(eval|exec|shell\s*=\s*true|arbitrary\s+shell|dynamic\s+code\s+.*execution|os\.system|subprocess)\b", re.I),
+        topic="Enumerated Dangerous Execution Pattern Check",
         required_any_tags=("no_dangerous_exec_detected",),
-        blocking_tags=("dangerous_execution", "rce_surface"),
-        verified_intro="Deterministic Python AST analysis across the codebase confirmed zero unsafe dynamic code or shell execution primitives (`eval`, `exec`, `subprocess`, `os.system`).",
-        andon_missing_reason="No Python AST negative verification record was produced for arbitrary execution primitives.",
-        andon_blocked_reason="Potentially unsafe execution primitive (`eval`, `exec`, `subprocess`, or `os.system`) was detected in source code.",
+        blocking_tags=("dangerous_execution", "rce_surface", "python_parse_failed"),
+        verified_intro="No matches found for enumerated dangerous execution patterns (`eval`, `exec`, `subprocess` with `shell=True`/dynamic args, `os.system`, `os.exec*`/`spawn*`, `asyncio.create_subprocess_shell`, dynamic `__import__`/`importlib`, unsafe `yaml.load`, JS `child_process`).",
+        andon_missing_reason="No negative pattern-scan record was produced for dangerous execution primitives (no parsed Python/JS-TS files or parse failure occurred).",
+        andon_blocked_reason="Dangerous execution primitive matched or Python AST parse failure prevented completing the negative pattern check.",
         checklist=(
-            "Audit every flagged `subprocess`/`eval`/`exec` call site for sandboxing and strict argument allowlisting.",
+            "Audit every flagged execution call site for sandboxing and strict argument allowlisting, or fix any syntax/parse failures.",
             "Remove `shell=True` and replace dynamic execution with parameterized safe APIs.",
         ),
     ),
     _RubricRule(
         rule_id="ENCRYPTION_AT_REST_KMS",
-        topic="Encryption at Rest (KMS / AES-256)",
-        pattern=re.compile(r"\b(encrypt(?:ed|ion)?\s+at\s+rest|kms[\s-]*managed|aes[\s-]*256|storage_encrypted)\b", re.I),
-        required_any_tags=("encryption_at_rest", "kms_managed_key", "s3_encryption", "db_encryption"),
-        verified_intro="Encryption at rest using cloud KMS / AES-256 is explicitly provisioned in infrastructure-as-code.",
-        andon_missing_reason="No IaC evidence of KMS or server-side encryption at rest was found in the scanned repository.",
+        topic="Encryption at Rest (Storage / Database IaC)",
+        required_any_tags=("s3_encryption", "db_encryption"),
+        blocking_tags=("db_unencrypted_at_rest",),
+        verified_intro="Storage and/or database encryption at rest is configured in Terraform resource definitions.",
+        andon_missing_reason="No S3 bucket encryption or managed database `storage_encrypted = true` configuration was found in Terraform (a KMS key definition alone is insufficient).",
+        andon_blocked_reason="One or more managed database resources in Terraform do not explicitly set `storage_encrypted = true`.",
         checklist=(
-            "Provision KMS encryption at rest for all databases and object storage buckets in Terraform/IaC.",
+            "Set `storage_encrypted = true` on every managed database resource and configure server-side encryption on all object storage buckets.",
         ),
     ),
     _RubricRule(
         rule_id="KMS_KEY_ROTATION",
         topic="Automatic KMS Cryptographic Key Rotation",
-        pattern=re.compile(r"\b(key\s+rotation|kms\s+key.*rotat|cryptographic\s+key\s+rotation)\b", re.I),
         required_any_tags=("kms_key_rotation",),
         verified_intro="Automatic KMS cryptographic key rotation (`enable_key_rotation = true`) is configured in IaC.",
         andon_missing_reason="No automatic KMS key rotation configuration (`enable_key_rotation = true`) was found in IaC files.",
@@ -212,7 +209,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="ENCRYPTION_IN_TRANSIT_TLS",
         topic="Encryption in Transit (TLS 1.2+ / HTTPS)",
-        pattern=re.compile(r"\b(in\s+transit|tls\s*1\.[23]|https\s+enforcement|hsts|securetransport)\b", re.I),
         required_any_tags=("encryption_in_transit", "tls_enforced"),
         verified_intro="Encryption in transit (TLS 1.2/1.3 and HTTPS enforcement) is configured across infrastructure and/or application layers.",
         andon_missing_reason="No explicit TLS 1.2+/1.3 policy or HTTPS enforcement configuration was detected in the repository.",
@@ -223,7 +219,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="PUBLIC_STORAGE_BLOCK",
         topic="Cloud Storage Public Access Block",
-        pattern=re.compile(r"\b(public\s+access\s+block|public\s+exposure|bucket.*public)\b", re.I),
         required_any_tags=("public_access_blocked",),
         blocking_tags=("public_access_partial",),
         verified_intro="Cloud object storage buckets are protected by full S3 Public Access Block policies in IaC.",
@@ -236,7 +231,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="CONTAINER_NON_ROOT",
         topic="Non-Root Container Execution",
-        pattern=re.compile(r"\b(non[\s-]*root|container.*root|dockerfile.*user)\b", re.I),
         required_any_tags=("container_non_root",),
         blocking_tags=("container_runs_as_root",),
         verified_intro="Container images are configured in the Dockerfile to execute under a dedicated non-root OS user.",
@@ -248,21 +242,19 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     ),
     _RubricRule(
         rule_id="CONTAINER_PINNED_IMAGE",
-        topic="Immutable / Pinned Container Base Images",
-        pattern=re.compile(r"\b(base\s+images?.*pinned|immutable\s+version\s+tags?|floating\s*:latest|sha[\s-]*256\s+digests?)\b", re.I),
+        topic="Pinned Container Base Images",
         required_any_tags=("container_image_pinned",),
         blocking_tags=("container_image_unpinned",),
-        verified_intro="Container base images in the Dockerfile are pinned to explicit immutable tags or SHA-256 digests.",
+        verified_intro="Container base images in the Dockerfile specify explicit version tags (mutable) or SHA-256 digests rather than floating `:latest` tags.",
         andon_missing_reason="No Dockerfile base image pinning evidence was found.",
-        andon_blocked_reason="One or more Dockerfile `FROM` directives reference floating `:latest` or unpinned image tags.",
+        andon_blocked_reason="One or more Dockerfile `FROM` directives reference floating `:latest`, a flavor-only tag, or omit a version tag/digest.",
         checklist=(
-            "Pin all Dockerfile `FROM` base images to exact version tags and/or `@sha256:` digests.",
+            "Pin all Dockerfile `FROM` base images to exact version tags and/or `@sha256:` digests (prefer `@sha256:` digests for immutability).",
         ),
     ),
     _RubricRule(
         rule_id="NETWORK_SG_RESTRICTED",
         topic="Network Firewall / Security Group Restrictions",
-        pattern=re.compile(r"\b(security\s+groups?|firewalls?|0\.0\.0\.0/0|ssh\s+or\s+database\s+ports)\b", re.I),
         required_any_tags=("network_sg_restricted",),
         blocking_tags=("unrestricted_admin_ingress",),
         verified_intro="Infrastructure security groups restrict ingress without exposing SSH or database ports to `0.0.0.0/0`.",
@@ -275,7 +267,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="AUTH_JWT_OAUTH",
         topic="API Authentication (JWT / OAuth2)",
-        pattern=re.compile(r"\b(token[\s-]*based\s+authentication|jwt|oauth\s*2|protected\s+api\s+endpoints)\b", re.I),
         required_any_tags=("auth_jwt_oauth",),
         blocking_tags=("insecure_jwt_verification",),
         verified_intro="Token-based authentication (JWT / OAuth2 bearer enforcement) is implemented on API endpoints.",
@@ -289,7 +280,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="RBAC_ENFORCED",
         topic="Role-Based Access Control (RBAC)",
-        pattern=re.compile(r"\b(role[\s-]*based\s+access\s+control|rbac)\b", re.I),
         required_any_tags=("rbac_enforced",),
         verified_intro="Application-layer Role-Based Access Control (RBAC) guards are implemented to restrict privileged operations.",
         andon_missing_reason="No explicit RBAC guard or role enforcement pattern was detected in application source code.",
@@ -300,7 +290,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="AUDIT_LOGGING_RETENTION",
         topic="Audit Logging & Retention Policy",
-        pattern=re.compile(r"\b(audit\s+logs?|log\s+retention|logging.*retention)\b", re.I),
         required_any_tags=("log_retention_configured",),
         verified_intro="Security/application audit logging with an explicit infrastructure log retention policy is configured.",
         andon_missing_reason="No explicit IaC log retention policy (`retention_in_days`) was detected in the repository.",
@@ -311,7 +300,6 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     _RubricRule(
         rule_id="AUTOMATED_BACKUPS",
         topic="Automated Backups & Object Versioning",
-        pattern=re.compile(r"\b(automated.*backups?|backup.*retention|object\s+versioning|point[\s-]*in[\s-]*time\s+recovery)\b", re.I),
         required_any_tags=("backup_configured", "versioning_enabled"),
         verified_intro="Automated database backup retention and/or object storage versioning is provisioned in IaC.",
         andon_missing_reason="No automated backup retention or storage versioning configuration was found in IaC files.",
@@ -321,9 +309,62 @@ _RUBRIC_RULES: tuple[_RubricRule, ...] = (
     ),
 )
 
+_RULES_BY_ID: dict[str, _RubricRule] = {rule.rule_id: rule for rule in _RUBRIC_RULES}
+_BUILTIN_BY_ID: dict[str, QuestionItem] = {q.id: q for q in DEFAULT_QUESTIONS}
+
+# Explicit ID -> rule mapping for built-in starter baseline questions ONLY (AP-01..AP-30).
+# Arbitrary CSV questions NEVER qualify for VERIFIED via keyword matching (D3 / S5).
+_BUILTIN_QUESTION_RULES: dict[str, tuple[str, ...]] = {
+    "AP-01": ("LLM_ZDR_OPT_OUT",),
+    "AP-02": ("LLM_ENTERPRISE_ENDPOINT",),
+    "AP-03": ("SUBPROCESSOR_INVENTORY",),
+    "AP-04": ("SECRET_HYGIENE",),
+    "AP-05": ("HUMAN_OPERATIONAL_REVIEW",),
+    "AP-06": ("DPA_LEGAL_CONTRACT",),
+    "AP-07": ("MCP_INPUT_SCHEMA",),
+    "AP-08": ("MCP_TOOL_ANNOTATIONS",),
+    "AP-09": ("NO_DANGEROUS_EXEC",),
+    "AP-10": ("HUMAN_OPERATIONAL_REVIEW",),
+    "AP-11": ("ENCRYPTION_AT_REST_KMS",),
+    "AP-12": ("KMS_KEY_ROTATION",),
+    "AP-13": ("ENCRYPTION_IN_TRANSIT_TLS",),
+    "AP-14": ("PUBLIC_STORAGE_BLOCK",),
+    "AP-15": ("RIGHT_TO_ERASURE_SLA",),
+    "AP-16": ("HUMAN_OPERATIONAL_REVIEW",),
+    "AP-17": ("CONTAINER_NON_ROOT",),
+    "AP-18": ("CONTAINER_PINNED_IMAGE",),
+    "AP-19": ("HUMAN_OPERATIONAL_REVIEW",),
+    "AP-20": ("NETWORK_SG_RESTRICTED",),
+    "AP-21": ("AUTH_JWT_OAUTH",),
+    "AP-22": ("RBAC_ENFORCED",),
+    "AP-23": ("HUMAN_OPERATIONAL_REVIEW",),
+    "AP-24": ("OFFBOARDING_ACCESS_REVIEW",),
+    "AP-25": ("AUDIT_LOGGING_RETENTION",),
+    "AP-26": ("AUTOMATED_BACKUPS",),
+    "AP-27": ("INCIDENT_RESPONSE_BCDR",),
+    "AP-28": ("SOC2_ISO_CERT",),
+    "AP-29": ("PENTEST_REPORT",),
+    "AP-30": ("INCIDENT_RESPONSE_BCDR",),
+}
+
+# Lightweight topic hints used ONLY to attach non-authoritative reference facts on custom ANDON_STOP questions.
+_CUSTOM_REFERENCE_HINTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (re.compile(r"\b(llm|openai|anthropic|bedrock|vertex|model|ai)\b", re.I), ("llm_sdk_detected", "llm_response_storage_disabled")),
+    (re.compile(r"\b(subprocessor|vendor|third[\s-]*party|dependenc)\b", re.I), ("subprocessors_inventory",)),
+    (re.compile(r"\b(secret|credential|api\s+key|password|token)\b", re.I), ("hardcoded_secret_detected", "secret_manager_used", "secret_management_env_only")),
+    (re.compile(r"\b(mcp|tool|agent|schema)\b", re.I), ("mcp_tool_defined", "mcp_input_schema", "mcp_tool_annotations")),
+    (re.compile(r"\b(eval|exec|shell|subprocess|command)\b", re.I), ("dangerous_execution", "no_dangerous_exec_detected")),
+    (re.compile(r"\b(encrypt|kms|aes|tls|https|hsts|ssl)\b", re.I), ("kms_managed_key", "kms_key_rotation", "s3_encryption", "db_encryption", "tls_enforced")),
+    (re.compile(r"\b(bucket|s3|storage|public)\b", re.I), ("public_access_blocked", "public_access_partial")),
+    (re.compile(r"\b(docker|container|image|root)\b", re.I), ("container_non_root", "container_runs_as_root", "container_image_pinned", "container_image_unpinned")),
+    (re.compile(r"\b(firewall|security\s+group|ingress|port|ssh)\b", re.I), ("network_sg_restricted", "unrestricted_admin_ingress")),
+    (re.compile(r"\b(jwt|oauth|auth|rbac|role)\b", re.I), ("auth_jwt_oauth", "insecure_jwt_verification", "rbac_enforced")),
+    (re.compile(r"\b(log|audit|retention|backup|versioning)\b", re.I), ("log_retention_configured", "audit_logging", "backup_configured", "versioning_enabled")),
+)
+
 
 def load_questions(csv_path: str | Path | None) -> list[QuestionItem]:
-    """Load buyer questionnaire from CSV, or fall back to built-in 30 CAIQ+AI questions."""
+    """Load buyer questionnaire from CSV, or fall back to built-in 30-question AI/SaaS starter baseline."""
     if csv_path is None:
         return list(DEFAULT_QUESTIONS)
 
@@ -380,8 +421,11 @@ def _fact_to_citation(fact: Fact) -> EvidenceCitation:
 def _format_citation_refs(facts: list[Fact], limit: int = 4) -> str:
     refs = []
     for f in facts[:limit]:
-        loc = f"{f.file_path}:{f.line_start}" if f.line_start == f.line_end else f"{f.file_path}:{f.line_start}-{f.line_end}"
-        refs.append(f"`{loc}` ({f.fact_id})")
+        if not f.file_path:
+            refs.append(f"scan-level ({f.fact_id})")
+        else:
+            loc = f"{f.file_path}:{f.line_start}" if f.line_start == f.line_end else f"{f.file_path}:{f.line_start}-{f.line_end}"
+            refs.append(f"`{loc}` ({f.fact_id})")
     extra = len(facts) - limit
     if extra > 0:
         refs.append(f"+{extra} additional citation{'s' if extra > 1 else ''}")
@@ -405,21 +449,6 @@ def _summarize_verified_controls(
             f"Identified {len(vendors)} external vendor(s) ({vendor_preview}) across {len(manifests)} dependency manifest(s)."
         )
 
-    if "LLM_ZDR_OPT_OUT" in rule_ids:
-        mechanisms: list[str] = []
-        if any(f.metadata.get("store") is False for f in dedup_facts):
-            mechanisms.append("`store=False` inference opt-out")
-        if any(f.metadata.get("zdr_header") for f in dedup_facts):
-            mechanisms.append("Zero Data Retention client headers")
-        if any("aws_bedrock" in f.control_tags for f in dedup_facts):
-            mechanisms.append("AWS Bedrock enterprise runtime")
-        if any(f.metadata.get("vertexai") or "google_vertex_ai" in f.control_tags for f in dedup_facts):
-            mechanisms.append("Google Cloud Vertex AI")
-        if any("azure_openai" in f.control_tags for f in dedup_facts):
-            mechanisms.append("Azure OpenAI")
-        if mechanisms:
-            clauses.append(f"Controls verified: {', '.join(mechanisms)}.")
-
     if "LLM_ENTERPRISE_ENDPOINT" in rule_ids:
         providers: list[str] = []
         if any("aws_bedrock" in f.control_tags for f in dedup_facts):
@@ -429,7 +458,7 @@ def _summarize_verified_controls(
         if any("azure_openai" in f.control_tags for f in dedup_facts):
             providers.append("Azure OpenAI")
         if providers:
-            clauses.append(f"Enterprise provider routing detected for {', '.join(providers)}.")
+            clauses.append(f"Detected SDKs: {', '.join(providers)}.")
 
     if "SECRET_HYGIENE" in rule_ids:
         env_reads = max((int(f.metadata.get("env_secret_reads", 0)) for f in dedup_facts), default=0)
@@ -442,24 +471,27 @@ def _summarize_verified_controls(
         clauses.append(f"Key controls: {', '.join(parts)}.")
 
     if "MCP_INPUT_SCHEMA" in rule_ids or "MCP_TOOL_ANNOTATIONS" in rule_ids:
+        total_tools = sum(1 for f in scan.facts if "mcp_tool_defined" in f.control_tags)
         schema_count = sum(1 for f in dedup_facts if "mcp_input_schema" in f.control_tags)
         ann_count = sum(1 for f in dedup_facts if "mcp_tool_annotations" in f.control_tags)
         file_count = len({f.file_path for f in dedup_facts})
+        denom = f" of {total_tools}" if total_tools >= max(schema_count, ann_count) and total_tools > 0 else ""
         parts = []
         if "MCP_INPUT_SCHEMA" in rule_ids and schema_count:
-            parts.append(f"{schema_count} schema-constrained tool definition(s)")
+            parts.append(f"{schema_count}{denom} detected tool definition(s) declare `inputSchema`")
         if "MCP_TOOL_ANNOTATIONS" in rule_ids and ann_count:
-            parts.append(f"{ann_count} tool boundary annotation(s) (`readOnlyHint` / `destructiveHint`)")
+            parts.append(f"{ann_count}{denom} detected tool definition(s) declare `readOnlyHint` / `destructiveHint`")
         if parts:
-            clauses.append(f"Confirmed {' and '.join(parts)} across {file_count} production source file(s).")
+            clauses.append(f"Found {' and '.join(parts)} across {file_count} production source file(s).")
 
     if "NO_DANGEROUS_EXEC" in rule_ids:
         audited = max(
             (int(f.metadata.get("code_files_audited", f.metadata.get("python_files_audited", 0))) for f in dedup_facts),
             default=0,
         )
+        failed = int(scan.stats.get("parse_failed_files_count", 0))
         if audited:
-            clauses.append(f"Audited {audited} production source file(s) with zero unsafe dynamic/shell execution primitives.")
+            clauses.append(f"Parsed {audited} file(s), parse failed {failed}, languages: Python / JS-TS.")
 
     if "ENCRYPTION_AT_REST_KMS" in rule_ids:
         layers: list[str] = []
@@ -560,30 +592,81 @@ def _summarize_verified_controls(
     return " ".join(clauses)
 
 
-def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> EvaluatedQuestion:
-    """Deterministically evaluate one question against scan facts using strict Jidoka rules."""
-    q_text = item.question
+def _find_related_reference_facts(question_text: str, scan: ScanResult) -> list[Fact]:
+    """Find potentially related facts for manual review ONLY (never used for VERIFIED)."""
+    candidate_tags: set[str] = set()
+    for pat, tags in _CUSTOM_REFERENCE_HINTS:
+        if pat.search(question_text):
+            candidate_tags.update(tags)
+    if not candidate_tags:
+        return []
+    related: list[Fact] = []
+    seen_ids: set[str] = set()
+    for fact in scan.facts:
+        if fact.fact_id not in seen_ids and any(tag in candidate_tags for tag in fact.control_tags):
+            seen_ids.add(fact.fact_id)
+            related.append(fact)
+            if len(related) >= 6:
+                break
+    return related
 
-    # Step 1: Check if the question inherently requires non-code human/organizational attestation
-    for rule_id, pat, reason, checklist in _HUMAN_ONLY_ATTESTATION_PATTERNS:
-        if pat.search(q_text):
+
+def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> EvaluatedQuestion:
+    """Deterministically evaluate one question against scan facts using strict Jidoka rules.
+
+    D3 / S5 rule: VERIFIED (PATTERN FOUND IN CODE) is permitted ONLY when `item.id` AND
+    `item.question` exactly match a built-in starter baseline question mapped to an explicit rule.
+    Any custom CSV question that does not match a built-in ID + wording ALWAYS halts as ANDON_STOP.
+    """
+    builtin = _BUILTIN_BY_ID.get(item.id)
+    is_exact_builtin = builtin is not None and item.question.strip() == builtin.question.strip()
+
+    if not is_exact_builtin:
+        related_facts = _find_related_reference_facts(item.question, scan)
+        reason = (
+            "Custom questionnaire item does not exactly match a built-in starter baseline ID and wording. "
+            "Automated pattern matching is restricted to exact built-in starter questions; review manually."
+        )
+        if related_facts:
+            refs = _format_citation_refs(related_facts)
+            reason += f" Potentially related detected facts (reference only, not verification): {refs}."
+        return EvaluatedQuestion(
+            id=item.id,
+            category=item.category,
+            question=item.question,
+            status="ANDON_STOP",
+            matcher_mode="deterministic_offline",
+            matched_rule="CUSTOM_QUESTION_MANUAL_REVIEW",
+            answer_draft=f"[HUMAN ACTION REQUIRED] {reason}",
+            andon_reason=reason,
+            human_action_checklist=[
+                "Review the exact buyer question requirements against internal policies, architecture, and code.",
+                "Inspect any potentially related detected facts below as reference only before drafting your response.",
+            ],
+            citations=[_fact_to_citation(f) for f in related_facts],
+        )
+
+    rule_ids = _BUILTIN_QUESTION_RULES.get(item.id, ())
+
+    # Step 1: Check explicit human-attestation mapping for this built-in ID
+    for rid in rule_ids:
+        human_rule = _HUMAN_ATTESTATION_RULES.get(rid)
+        if human_rule is not None:
             return EvaluatedQuestion(
                 id=item.id,
                 category=item.category,
                 question=item.question,
                 status="ANDON_STOP",
                 matcher_mode="deterministic_offline",
-                matched_rule=rule_id,
-                answer_draft=f"[HUMAN ACTION REQUIRED] {reason}",
-                andon_reason=reason,
-                human_action_checklist=list(checklist),
+                matched_rule=human_rule.rule_id,
+                answer_draft=f"[HUMAN ACTION REQUIRED] {human_rule.reason}",
+                andon_reason=human_rule.reason,
+                human_action_checklist=list(human_rule.checklist),
                 citations=[],
             )
 
-    # Step 2: Match against ALL applicable deterministic technical control rubrics.
-    # Jidoka compound-question rule: if a question asks about multiple controls (e.g., JWT + RBAC),
-    # EVERY matched control must be verified without blocking risks to earn VERIFIED.
-    matched_rules = [rule for rule in _RUBRIC_RULES if rule.pattern.search(q_text)]
+    # Step 2: Evaluate explicit technical control rule(s) mapped to this built-in ID
+    matched_rules = [_RULES_BY_ID[rid] for rid in rule_ids if rid in _RULES_BY_ID]
 
     if matched_rules:
         all_verified_facts: list[Fact] = []
@@ -594,6 +677,19 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
         verified_intros: list[str] = []
 
         for rule in matched_rules:
+            if rule.always_andon:
+                ref_facts = [
+                    f for f in scan.facts if any(tag in f.control_tags for tag in rule.reference_tags)
+                ]
+                reason_text = rule.andon_missing_reason
+                if ref_facts:
+                    refs = _format_citation_refs(ref_facts)
+                    reason_text += f" Related code signals (for human review only): {refs}."
+                missing_reasons.append(reason_text)
+                all_verified_facts.extend(ref_facts)
+                combined_checklist.extend(rule.checklist)
+                continue
+
             blocking_facts = [
                 f for f in scan.facts if any(tag in f.control_tags for tag in rule.blocking_tags)
             ]
@@ -690,151 +786,16 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
     )
 
 
-def _call_gemini_facts_only(
-    questions: list[QuestionItem],
-    scan: ScanResult,
-    api_key: str,
-    model: str = "gemini-2.5-flash",
-) -> dict[str, dict[str, Any]] | None:
-    """Optional facts-only Gemini matcher (Zero Code Retention: sends ONLY redacted facts metadata)."""
-    # Strip raw snippets entirely before sending even to Gemini — only AST summaries & tags!
-    facts_only_context = {
-        "repository": scan.repository,
-        "subprocessors": [s.to_dict() for s in scan.subprocessors],
-        "facts": [
-            {
-                "fact_id": f.fact_id,
-                "domain": f.domain,
-                "control_tags": f.control_tags,
-                "signal": f.signal,
-                "summary": f.summary,
-                "file_path": f.file_path,
-                "line_start": f.line_start,
-                "line_end": f.line_end,
-            }
-            for f in scan.facts
-        ],
-    }
-
-    prompt = (
-        "You are Aegis-Prep, a strict CISO security questionnaire auditor following Jidoka Andon-Stop rules.\n"
-        "You are given ONLY deterministic static-analysis facts extracted locally (zero raw source code).\n"
-        "For each question, return a JSON object mapping question `id` to:\n"
-        '{"status": "VERIFIED" | "ANDON_STOP", "answer_draft": "...", "cited_fact_ids": ["FACT-..."], "andon_reason": null | "..."}\n'
-        "STRICT RULES:\n"
-        "1. NEVER mark VERIFIED unless at least one positive/info fact_id in the facts list directly proves the control.\n"
-        "2. If a risk fact contradicts the control OR the control requires human/legal/operational attestation (SOC2, pentest, DPA, SLA, HITL, MFA/SSO not in facts), MUST return ANDON_STOP with answer_draft starting with '[HUMAN ACTION REQUIRED] '.\n"
-        "3. Return strictly valid JSON with no markdown fences.\n\n"
-        f"FACTS_JSON:\n{json.dumps(facts_only_context, ensure_ascii=False)}\n\n"
-        f"QUESTIONS:\n{json.dumps([{'id': q.id, 'category': q.category, 'question': q.question} for q in questions], ensure_ascii=False)}"
-    )
-
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.0},
-    }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        text = body["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = json.loads(text)
-        if isinstance(parsed, dict):
-            return parsed
-    except (urllib.error.URLError, TimeoutError, KeyError, IndexError, json.JSONDecodeError, OSError):
-        return None
-    return None
-
-
 def match_questionnaire(
     questions: list[QuestionItem],
     scan: ScanResult,
     *,
     offline: bool = True,
-    gemini_model: str = "gemini-2.5-flash",
 ) -> list[EvaluatedQuestion]:
-    """Evaluate all questions against scan facts.
+    """Evaluate all questions deterministically offline against extracted scan facts.
 
-    Uses 100% deterministic offline matching when `offline=True` or `GEMINI_API_KEY` is unset.
-    When `offline=False` and `GEMINI_API_KEY` is set, invokes Gemini using ONLY `scan_facts`
-    metadata (zero raw code) and enforces a mandatory post-validation Jidoka guardrail.
+    `offline` is retained as a no-op parameter for API compatibility; Aegis-Prep performs
+    zero network calls.
     """
-    api_key = "" if offline else os.environ.get("GEMINI_API_KEY", "").strip()
-
-    if not api_key:
-        return [_evaluate_question_offline(q, scan) for q in questions]
-
-    llm_map = _call_gemini_facts_only(questions, scan, api_key, model=gemini_model)
-    if not llm_map:
-        # Graceful deterministic fallback if API is unreachable
-        return [_evaluate_question_offline(q, scan) for q in questions]
-
-    fact_index = {f.fact_id: f for f in scan.facts}
-    results: list[EvaluatedQuestion] = []
-
-    for q in questions:
-        offline_baseline = _evaluate_question_offline(q, scan)
-        entry = llm_map.get(q.id)
-        if not isinstance(entry, dict):
-            results.append(offline_baseline)
-            continue
-
-        raw_status = str(entry.get("status", "ANDON_STOP")).upper()
-        cited_ids = [cid for cid in (entry.get("cited_fact_ids") or []) if cid in fact_index]
-        cited_facts = [fact_index[cid] for cid in cited_ids]
-        has_risk_citation = any(f.signal == "risk" for f in cited_facts)
-
-        # Post-validation Jidoka Guardrail:
-        # Never allow LLM to claim VERIFIED without valid non-risk fact citations, or override a human-only attestation rule.
-        if (
-            raw_status == "VERIFIED"
-            and cited_facts
-            and not has_risk_citation
-            and offline_baseline.matched_rule not in {r[0] for r in _HUMAN_ONLY_ATTESTATION_PATTERNS}
-        ):
-            results.append(
-                EvaluatedQuestion(
-                    id=q.id,
-                    category=q.category,
-                    question=q.question,
-                    status="VERIFIED",
-                    matcher_mode="gemini_facts_only",
-                    matched_rule=offline_baseline.matched_rule,
-                    answer_draft=str(entry.get("answer_draft") or offline_baseline.answer_draft),
-                    andon_reason=None,
-                    human_action_checklist=[],
-                    citations=[_fact_to_citation(f) for f in cited_facts],
-                )
-            )
-        else:
-            reason = str(entry.get("andon_reason") or offline_baseline.andon_reason or "Unverified control.")
-            draft = str(entry.get("answer_draft") or f"[HUMAN ACTION REQUIRED] {reason}")
-            if not draft.startswith("[HUMAN ACTION REQUIRED]"):
-                draft = f"[HUMAN ACTION REQUIRED] {draft}"
-            mode = "gemini_andon_override" if raw_status == "VERIFIED" else "gemini_facts_only"
-            results.append(
-                EvaluatedQuestion(
-                    id=q.id,
-                    category=q.category,
-                    question=q.question,
-                    status="ANDON_STOP",
-                    matcher_mode=mode,
-                    matched_rule=offline_baseline.matched_rule,
-                    answer_draft=draft,
-                    andon_reason=reason,
-                    human_action_checklist=offline_baseline.human_action_checklist
-                    or ["Provide human security review and attach supporting evidence."],
-                    citations=[_fact_to_citation(f) for f in cited_facts] or offline_baseline.citations,
-                )
-            )
-
-    return results
+    _ = offline
+    return [_evaluate_question_offline(q, scan) for q in questions]
