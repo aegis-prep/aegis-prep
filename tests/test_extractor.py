@@ -590,7 +590,11 @@ def test_p2_1_subdirectory_snapshot_and_git_dirty_status(tmp_path: Path) -> None
     """P2-1: Scanning a subdirectory inside a Git repo must NOT claim parent HEAD; repo root must report dirty/clean."""
     import os
     import subprocess
+    import pytest
     from aegis_prep.html_builder import build_html_report
+
+    if not (Path(__file__).resolve().parent.parent / ".git").exists():
+        pytest.skip("requires a Git checkout of this repository")
 
     # 1. Scanning fixtures/sample_ai_saas (subdirectory of this Git repo) MUST NOT report parent HEAD
     sub_scan = scan_repository(FIXTURE_REPO)

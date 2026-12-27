@@ -1199,13 +1199,15 @@ def _evaluate_question_offline(item: QuestionItem, scan: ScanResult) -> Evaluate
                     if direct_f:
                         if matching_facts:
                             dyn_parts.append(
-                                "Both cloud AI endpoint SDKs and direct commercial LLM SDKs/API hostnames were detected "
-                                "(mixed routing); static analysis cannot tell which path carries production data."
+                                "Both cloud AI endpoint SDKs and other LLM SDK or LangChain/AI SDK-family packages "
+                                "(or commercial LLM API hostnames) were detected (mixed routing); static analysis cannot "
+                                "tell which path carries production data."
                             )
                         else:
                             dyn_parts.append(
-                                "Direct commercial LLM SDK usage or API hostnames were detected, and no cloud AI endpoint SDK "
-                                "(AWS Bedrock, Google Vertex AI, Azure OpenAI) was detected in production paths."
+                                "LLM SDK or LangChain/AI SDK-family package usage or commercial LLM API hostnames were "
+                                "detected, and no cloud AI endpoint SDK (AWS Bedrock, Google Vertex AI, Azure OpenAI) "
+                                "was detected in production paths."
                             )
                     if py_pf_f:
                         dyn_parts.append(f"{_count_parse_failed_files(py_pf_f)} production file(s) failed parsing or analysis during scan.")

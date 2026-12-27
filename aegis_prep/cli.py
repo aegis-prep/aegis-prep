@@ -72,7 +72,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Include masked code snippets in scan_facts.json and evidence_room_report.html (omitted by default). "
-            "Uses a limited pattern set for masking; undetected secrets may remain — review before sharing."
+            "Uses a limited pattern set for masking; undetected secrets may remain; review before sharing."
         ),
     )
     scan_cmd.add_argument(
@@ -108,7 +108,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default="none",
         help=(
             "CI exit-code gate: none (default: exit 0 on scan success), risk (exit 2 if any risk finding; recommended for CI), "
-            "andon (exit 2 on risk, exit 1 on ANDON_STOP — note: always exits 1 on the built-in 30-question baseline because "
+            "andon (exit 2 on risk, exit 1 on ANDON_STOP; note: always exits 1 on the built-in 30-question baseline because "
             "human-attestation items such as AP-01 and AP-09 always halt). Input errors always exit 3."
         ),
     )

@@ -1173,6 +1173,20 @@ def test_r5_42_to_r5_53_leaks_robustness_performance_and_cli(tmp_path: Path, cap
             os.chmod(r_perm / "secret_dir", 0o755)
 
 
+def test_f2_help_output_succeeds_under_ascii_io_encoding() -> None:
+    """F2: Top-level and scan --help must exit 0 under strict ASCII stdout encoding (e.g. Windows cp932)."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONIOENCODING": "ascii"}
+    for args in ([sys.executable, "-m", "aegis_prep", "--help"], [sys.executable, "-m", "aegis_prep", "scan", "--help"]):
+        proc = subprocess.run(args, capture_output=True, text=True, env=env, check=False)
+        assert proc.returncode == 0, f"cmd={args!r} stderr={proc.stderr!r}"
+        assert proc.stdout.strip() != ""
+
+
+
 
 
 

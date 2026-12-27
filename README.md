@@ -2,7 +2,7 @@
 
 **Local-first, offline CLI that maps static code/IaC patterns to a security-questionnaire starter baseline, with Jidoka Andon-Stop for everything it cannot match.**
 
-B2B AI startups routinely lose weeks answering 100+ row enterprise security questionnaires. Existing "AI questionnaire SaaS" tools often force a difficult trade-off: upload proprietary source code to a third-party cloud, or rely on an LLM to draft unverified `"Yes"` answers without code citations.
+B2B AI startups routinely lose weeks answering 100+ row enterprise security questionnaires. Questionnaire-automation tools generally draft answers from policy documents and previous responses rather than from the code itself, and an LLM-drafted `"Yes"` carries no file or line reference a reviewer can check.
 
 **Aegis-Prep** runs 100% locally with zero runtime dependencies. It deterministically analyzes Python ASTs, TypeScript/JavaScript source, Terraform HCL blocks, Dockerfiles, and dependency manifests, references exact file paths, line ranges, and SHA-256 file hashes, masks a limited set of known secret patterns, and compiles a standalone, zero-CDN CISO Evidence Room HTML report.
 
@@ -94,7 +94,7 @@ uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --includ
 | `0` | Scan completed cleanly | Default (`--fail-on none`), or no gated condition triggered |
 | `1` | `ANDON_STOP` present | Only with `--fail-on andon` when no `risk` finding exists and >= 1 question halted. **Note:** On the built-in 30-question baseline, human-attestation items (e.g., `AP-01`, `AP-09`, `AP-28`) always halt, so `--fail-on andon` always exits `1`; use **`--fail-on risk`** in CI to gate on detected risk findings |
 | `2` | Risk finding detected | With `--fail-on risk` (recommended for CI) or `--fail-on andon` when >= 1 `signal="risk"` fact is extracted |
-| `3` | Input or usage error | Missing/invalid CLI arguments, bad `--fail-on` value, unreadable/missing/empty `--repo` or header-only CSV, failed `--trust-git`, or refused symlink `--out` |
+| `3` | Input or usage error | Missing/invalid CLI arguments, bad `--fail-on` value, unreadable/missing `--repo` path, empty `--repo ""` argument, or header-only CSV, failed `--trust-git`, or refused symlink `--out`. An existing but empty directory is scanned normally and exits `0`. |
 
 ---
 
@@ -103,7 +103,7 @@ uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --includ
 - **Heuristic Static Pattern Matching Only**: Aegis-Prep is **not an audit, security certification, or legal guarantee**. Every draft response must be reviewed by a qualified engineer or security owner before sending externally.
 - **Supported Analyzers & Cloud Scope**: Python (`ast`), JavaScript/TypeScript (lexical/regex patterns), Terraform `resource` blocks (HCL comment-stripped), Dockerfiles / Containerfiles, and 3 dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`). Positive evidence for application-layer TLS (`AP-13`) is Python-only except Express `helmet()` (insecure Node settings such as `rejectUnauthorized: false` also halt it); JWT/OAuth2 (`AP-21`) and RBAC (`AP-22`) checks are Python-only. Terraform checks target AWS resources (GCP covers KMS key rotation only; Azure resources are not evaluated and halt relevant IaC rules). Other languages, Helm/K8s manifests, CloudFormation, `.tf.json`, and runtime cloud console settings are out of scope in v0.1.2 (see [`KNOWN_LIMITATIONS.md`](https://github.com/aegis-prep/aegis-prep/blob/main/KNOWN_LIMITATIONS.md)).
 - **Scan Coverage**: Every HTML report and `scan_facts.json` (schema `2.1.0`) records counts of scanned files, isolated non-production files, skipped files exceeding 2 MiB, skipped binary/undecodable UTF-16 files (valid BOM UTF-16 files are decoded and scanned), parse-failed files, truncated lines (>20,000 chars), unreadable files/directories, excluded directories, and Git tracking status (by default Aegis-Prep never invokes `git` on target repositories; pass `--trust-git` on trusted repositories to enable hardened `git` dirty checks and exclude untracked/ignored files from positive matches).
-- **Custom Questionnaires & Partial Coverage**: Passing `--questions custom.csv` always halts non-built-in questions as `ANDON_STOP` (attaching potentially related detected facts as reference only), because automated matching is restricted to exact built-in starter question IDs and wording. Partial coverage on `AP-07`, `AP-08`, and `AP-12` also halts, and `AP-09` (absence of dangerous execution) always halts for human review.
+- **Custom Questionnaires & Partial Coverage**: Passing `--questions custom.csv` always halts non-built-in questions as `ANDON_STOP` (attaching potentially related detected facts as reference only), because automated matching is restricted to exact built-in starter question IDs and wording. Partial coverage on `AP-07`, `AP-08`, and `AP-12` also halts, and `AP-09` (absence of dangerous execution) always halts for human review. The CSV must be UTF-8 (in Excel: *Save As → CSV UTF-8*) with a header row that contains a `question` column (see `fixtures/buyer_questionnaire.csv`); other encodings exit `3`.
 
 ---
 
@@ -115,7 +115,7 @@ uv run python -m aegis_prep scan --repo /path/to/your-repo --out ./dist --includ
 | **Agent & MCP Boundaries (Python & TS/JS)**: `registerTool` / `@server.tool`, `inputSchema` / typed Python signatures, `readOnlyHint` / `destructiveHint` (camelCase & snake_case), plus AST/static scan for `eval`/`exec`/`subprocess`/`child_process` (reference facts only) | **Third-Party Security Testing**: Penetration tests, adversarial AI red-teaming reports |
 | **IaC & Encryption**: Terraform KMS keys & rotation (`enable_key_rotation`), S3/RDS encryption at rest, S3 Public Access Blocks, TLS 1.2/1.3 & `aws:SecureTransport`, CloudWatch retention, DB backups/S3 versioning, Security Group ingress checks | **Legal & Vendor Contracts**: Executed DPAs, Zero Data Retention contractual addenda, BAAs, cyber insurance |
 | **Containers & App Controls**: Multi-stage-aware Dockerfile pinned version tags/digests (flags `:latest` & floating tags like `node:slim`), non-root `USER`, JWT/OAuth2 auth, RBAC guards, HTTPS/HSTS middleware, plus `HEALTHCHECK` and audit loggers (reference facts only) | **Operational Governance**: Incident Response SLAs, BCDR failover drills, quarterly access reviews, HR offboarding, Right-to-Erasure runbooks, HITL approval workflows |
-| **Detected Third-Party SDKs & Secret Hygiene**: Dependency manifest discovery (`requirements.txt`, `pyproject.toml`, `package.json`) + `****REDACTED****` credential scanning | **Conflicting Risk Findings**: Any hardcoded secret, `store=True`, root container, floating base image, or unsafe `subprocess` blocks verification |
+| **Detected Third-Party SDKs & Secret Hygiene**: Dependency manifest discovery (`requirements.txt`, `pyproject.toml`, `package.json`) + `****REDACTED****` credential scanning | **Conflicting Risk Findings**: Any hardcoded secret, `store=True`, root container, floating base image, or unsafe `subprocess` blocks a `PATTERN FOUND IN CODE` result |
 
 ---
 
