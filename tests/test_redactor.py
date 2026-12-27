@@ -141,23 +141,26 @@ def test_s1_env_secrets_redacted_in_scan_html_and_json(tmp_path) -> None:
 
 
 def test_s1_require_redaction_invariant_raises_on_zero_redactions() -> None:
+    """R6-34: require_redaction invariant fails safe by withholding the snippet instead of crashing."""
     from aegis_prep.extractor import _FactCollector
 
     collector = _FactCollector()
-    with pytest.raises(RuntimeError, match="redactions_applied == 0"):
-        collector.add(
-            domain="iac_encryption_infra",
-            prefix="SEC",
-            control_tags=["hardcoded_secret_detected"],
-            summary="No secret here",
-            signal="risk",
-            file_path="a.txt",
-            line_start=1,
-            line_end=1,
-            file_sha256="0" * 64,
-            lines=["plain_text = 1"],
-            require_redaction=True,
-        )
+    fact = collector.add(
+        domain="iac_encryption_infra",
+        prefix="SEC",
+        control_tags=["hardcoded_secret_detected"],
+        summary="No secret here",
+        signal="risk",
+        file_path="a.txt",
+        line_start=1,
+        line_end=1,
+        file_sha256="0" * 64,
+        lines=["plain_text = 1"],
+        require_redaction=True,
+    )
+    assert "plain_text" not in fact.redacted_snippet
+    assert fact.redacted_snippet.startswith("[snippet withheld:")
+    assert fact.redactions_applied >= 1
 
 
 def test_s2_pem_private_key_body_never_leaks_even_when_truncated(tmp_path) -> None:
@@ -200,18 +203,24 @@ def test_p2_2_connection_string_placeholders_ignored_and_presigned_urls_separate
     from aegis_prep.extractor import scan_repository
     from aegis_prep.matcher import load_questions, match_questionnaire
 
-    # 1. Placeholder connection strings MUST NOT be treated as secrets
+    # 1. Placeholder connection strings (decided by password value, NOT host — R5-44) MUST NOT be treated as secrets
     placeholders = [
         'DB_URL = "postgresql://user:password@db.internal:5432/app"',
         'DB_URL = "postgresql://user:pass@db.internal:5432/app"',
-        'DB_URL = "postgresql://admin:RealLookingPass99@localhost:5432/dev"',
-        'DB_URL = "mongodb://alice:SomePass123@example.com:27017/test"',
+        'DB_URL = "postgresql://postgres:postgres@localhost:5432/dev"',
+        'DB_URL = "mongodb://alice:example@example.com:27017/test"',
     ]
     for sample in placeholders:
         assert detect_secret_matches(sample) == [], f"False secret match on placeholder: {sample}"
         redacted, cnt = redact_text(sample)
         assert cnt == 0, f"Unexpected redaction on placeholder: {sample}"
         assert redacted == sample
+
+    # Real-looking password on localhost MUST be detected & redacted (R5-44)
+    local_real = 'DB_URL = "postgresql://admin:RealLookingPass99@localhost:5432/dev"'
+    assert "connection_string_password" in detect_secret_matches(local_real)
+    red_local, cnt_local = redact_text(local_real)
+    assert cnt_local >= 1 and "RealLookingPass99" not in red_local
 
     # 2. Presigned URL in a repo with clean env-loaded API keys MUST be redacted AND classified as presigned_url_signature
     #    (NOT hardcoded_secret_detected, so AP-04 is not blocked by an expired presigned screenshot URL)

@@ -25,6 +25,11 @@ We treat the following classes of issues as high-priority security defects under
 3. **Local-Only Boundary Violation**: Any code path that opens a network connection or transmits raw files, code snippets, or telemetry. Aegis-Prep has no network code; any such path is a defect.
 4. **Standalone HTML XSS or External Resource Leakage**: Any injection vector in `evidence_room_report.html` or unintended external network/CDN reference.
 
+## Output Privacy & Hash Preimage Caution
+
+- SHA-256 hashes of small files containing low-entropy values can be probed via offline dictionary or brute-force attacks if shared with untrusted parties.
+- By default, Aegis-Prep omits `snippet_sha256` (`null`) unless `--include-snippets` is passed, and withholds `file_sha256` (`withheld (secret-bearing file)`) for secret-bearing filenames (`.env*` (except `*.example`), `*.pem`, `*.key`, `.netrc`, `.npmrc`, `.pypirc`, `*vault_pass*`, `id_rsa*`, `credentials*`) and any file where a hardcoded-credential pattern matched (including under `--full-manifest`). Review `scan_facts.json` and HTML reports before sharing externally.
+
 ## Response & Remediation Process
 
 - **Acknowledgment**: Best effort, typically within 7 days of a private report (single maintainer).

@@ -182,6 +182,7 @@ def test_typescript_mcp_llm_and_subprocessor_extraction(tmp_path: Path) -> None:
     )
     (tmp_path / "echo.ts").write_text(
         'import { McpServer } from "@modelcontextprotocol/server";\n'
+        "const EchoSchema = { message: z.string() };\n"
         "const config = {\n"
         '  title: "Echo",\n'
         "  inputSchema: EchoSchema,\n"
@@ -640,12 +641,18 @@ def test_a7_symlinks_skipped_via_lstat_and_long_lines_truncated(tmp_path: Path) 
     repo_dir = tmp_path / "repo"
     repo_dir.mkdir()
     (repo_dir / "app.py").write_text("x = 1\n", encoding="utf-8")
-    (repo_dir / "link_secret.txt").symlink_to(outside_secret)
+    symlink_created = False
+    try:
+        (repo_dir / "link_secret.txt").symlink_to(outside_secret)
+        symlink_created = True
+    except OSError:
+        pass
     (repo_dir / "minified.js").write_text("const a = '" + ("x" * 25000) + "';\n", encoding="utf-8")
 
     res = scan_repository(repo_dir)
     assert "link_secret.txt" not in res.file_hashes
-    assert res.stats["skipped_non_regular_files_count"] >= 1
+    if symlink_created:
+        assert res.stats["skipped_non_regular_files_count"] >= 1
     assert not any("hardcoded_secret_detected" in f.control_tags for f in res.facts)
 
 
@@ -863,7 +870,7 @@ resource "aws_security_group" "sg1" {
     assert q_dyn.status == "ANDON_STOP"
     assert any("security_group_unresolved_ingress" in f.control_tags for f in scan_dyn.facts)
 
-    # 2. Non-literal cidr_blocks = var.admin_cidrs -> ANDON_STOP
+    # 2a. cidr_blocks = var.admin_cidrs with open literal default -> resolves to unrestricted_admin_ingress (R5-37)
     tf_var = '''
 variable "admin_cidrs" { default = ["0.0.0.0/0"] }
 resource "aws_security_group" "sg2" {
@@ -877,7 +884,23 @@ resource "aws_security_group" "sg2" {
 '''
     scan_var, q_var = _eval_ap20(tf_var, "sg_var")
     assert q_var.status == "ANDON_STOP"
-    assert any("security_group_unresolved_ingress" in f.control_tags for f in scan_var.facts)
+    assert any("unrestricted_admin_ingress" in f.control_tags for f in scan_var.facts)
+
+    # 2b. cidr_blocks = var.admin_cidrs WITHOUT default -> unresolved -> ANDON_STOP
+    tf_var_nodef = '''
+variable "admin_cidrs" {}
+resource "aws_security_group" "sg2b" {
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = var.admin_cidrs
+  }
+}
+'''
+    scan_var_nd, q_var_nd = _eval_ap20(tf_var_nodef, "sg_var_nodef")
+    assert q_var_nd.status == "ANDON_STOP"
+    assert any("security_group_unresolved_ingress" in f.control_tags for f in scan_var_nd.facts)
 
     # 3. Open ports 9200, 2375, 1521 (expanded admin/DB list) and 8080 (non-web) -> ANDON_STOP
     for port, expected_tag in ((9200, "unrestricted_admin_ingress"), (2375, "unrestricted_admin_ingress"), (1521, "unrestricted_admin_ingress"), (8080, "unrestricted_non_web_ingress")):
@@ -1029,16 +1052,16 @@ def test_r2_a4_partial_mcp_and_unrotated_kms_halt_with_ratio(tmp_path: Path) -> 
         "}, async () => ({}));\n"
         'server.registerTool("delete_file", {\n'
         "  inputSchema: {},\n"
-        "}, async () => ({}));\n",
+        "}, async (args) => ({}));\n",
         encoding="utf-8",
     )
     scan_p = scan_repository(d_partial)
     by_p = {q.id: q for q in match_questionnaire(load_questions(None), scan_p, offline=True)}
     assert by_p["AP-07"].status == "ANDON_STOP"
-    assert "1 of 2 tool definitions declare inputSchema" in by_p["AP-07"].andon_reason
+    assert "1 of 2 tool registration(s) declare an input schema" in by_p["AP-07"].andon_reason
     assert any(c.file_path == "server.ts" and c.line_start == 6 for c in by_p["AP-07"].citations)
     assert by_p["AP-08"].status == "ANDON_STOP"
-    assert "1 of 2 tool definitions declare readOnlyHint/destructiveHint" in by_p["AP-08"].andon_reason
+    assert "1 of 2 tool registration(s) declare readOnlyHint/destructiveHint" in by_p["AP-08"].andon_reason
 
     # 2. Full MCP coverage: 2 of 2 tools have non-empty inputSchema and annotations -> AP-07 and AP-08 match
     d_full = tmp_path / "mcp_full"
@@ -1074,7 +1097,7 @@ def test_r2_a4_partial_mcp_and_unrotated_kms_halt_with_ratio(tmp_path: Path) -> 
     scan_z = scan_repository(d_empty_zod)
     by_z = {q.id: q for q in match_questionnaire(load_questions(None), scan_z, offline=True)}
     assert by_z["AP-07"].status == "ANDON_STOP"
-    assert "0 of 1 tool definitions declare inputSchema" in by_z["AP-07"].andon_reason
+    assert "0 of 1 tool registration(s) declare an input schema" in by_z["AP-07"].andon_reason
 
     # 4. Partial KMS rotation: 1 rotated + 1 unrotated aws_kms_key -> AP-12 halts
     d_kms = tmp_path / "kms_partial"
@@ -1972,7 +1995,8 @@ def test_r4b_3_commercial_llm_imports_deduped_per_file_and_package(tmp_path: Pat
     ]
     assert len(comm_import_facts) == 1
     assert comm_import_facts[0].line_start == 1
-    assert comm_import_facts[0].metadata.get("import_line_count") == 3
+    # R6-23: `openai.types` is a type-only submodule and excluded from direct commercial client import counts
+    assert comm_import_facts[0].metadata.get("import_line_count") == 2
 
 
 def test_r4b_4_non_prod_tls_verify_false_does_not_block_ap13(tmp_path: Path) -> None:
@@ -2005,6 +2029,559 @@ def test_r4b_4_non_prod_tls_verify_false_does_not_block_ap13(tmp_path: Path) -> 
     )
     by_bad = {q.id: q for q in match_questionnaire(load_questions(None), scan_repository(d_bad), offline=True)}
     assert by_bad["AP-13"].status == "ANDON_STOP"
+
+
+def test_r5_1_mcp_tool_resolution_distance_constants_annotations_and_three_states(tmp_path: Path) -> None:
+    """R5-1: TS distant config (>60 lines), Python ToolAnnotations constant & typed params, no ToolAnnotations tool inflation, 3-state reporting."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        sc = scan_repository(d)
+        return sc, {q.id: q for q in match_questionnaire(load_questions(None), sc, offline=True)}
+
+    # 1. TS config separated by 65 lines from server.registerTool(name, config, ...) + 1-level schema & annotations refs
+    filler = "\n".join(f"const helper_{i} = {i};" for i in range(65))
+    ts_distant = (
+        'import { McpServer } from "@modelcontextprotocol/server";\n'
+        'import { z } from "zod";\n'
+        'const name = "get_status";\n'
+        "const StatusSchema = z.object({ id: z.string() });\n"
+        "const StatusAnnotations = { readOnlyHint: true, destructiveHint: false };\n"
+        "const config = {\n"
+        "  inputSchema: StatusSchema,\n"
+        "  annotations: StatusAnnotations,\n"
+        "};\n"
+        f"{filler}\n"
+        "export const register = (server: McpServer) => {\n"
+        "  server.registerTool(name, config, async () => ({ content: [] }));\n"
+        "};\n"
+    )
+    sc1, by1 = _eval({"src/tool.ts": ts_distant}, "r5_1_ts_distant")
+    mcp1 = [f for f in sc1.facts if "mcp_tool_defined" in f.control_tags]
+    assert len(mcp1) == 1
+    assert by1["AP-07"].status == "PATTERN_FOUND"
+    assert by1["AP-08"].status == "PATTERN_FOUND"
+
+    # 2. Python ToolAnnotations constant + @server.tool with typed args (ToolAnnotations itself NOT counted as tool!)
+    py_const = (
+        "from mcp.types import ToolAnnotations\n"
+        "from mcp.server.fastmcp import FastMCP\n"
+        "server = FastMCP('demo')\n"
+        "READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False)\n"
+        '@server.tool(name="status", annotations=READ_ONLY)\n'
+        "def status(target: str) -> str:\n"
+        "    return target\n"
+        '@server.tool(name="ping", annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))\n'
+        "def ping() -> str:\n"
+        "    return 'pong'\n"
+    )
+    sc2, by2 = _eval({"server.py": py_const}, "r5_1_py_const")
+    mcp2 = [f for f in sc2.facts if "mcp_tool_defined" in f.control_tags]
+    assert len(mcp2) == 2, f"Expected 2 tools (not counting ToolAnnotations), got {len(mcp2)}: {[f.summary for f in mcp2]}"
+    assert by2["AP-07"].status == "PATTERN_FOUND"
+    assert by2["AP-08"].status == "PATTERN_FOUND"
+    assert any("no parameters" in f.summary.lower() for f in mcp2)
+
+    # 3. Imported config -> 'could not be resolved' (NOT 'Missing on') and ANDON_STOP
+    ts_imp = (
+        'import { McpServer } from "@modelcontextprotocol/server";\n'
+        'import { remoteConfig } from "./other.js";\n'
+        "export const register = (server: McpServer) => {\n"
+        '  server.registerTool("remote_tool", remoteConfig, async () => ({ content: [] }));\n'
+        "};\n"
+    )
+    _, by3 = _eval({"src/remote.ts": ts_imp}, "r5_1_ts_imported_cfg")
+    assert by3["AP-07"].status == "ANDON_STOP"
+    assert by3["AP-08"].status == "ANDON_STOP"
+    assert "could not be resolved" in (by3["AP-08"].andon_reason or "").lower()
+    assert "missing on" not in (by3["AP-08"].andon_reason or "").lower()
+
+    # 4. Resolved config with truly no annotations -> 'declare none' and ANDON_STOP
+    ts_none = (
+        'import { McpServer } from "@modelcontextprotocol/server";\n'
+        'import { z } from "zod";\n'
+        'const cfg = { inputSchema: z.object({ q: z.string() }) };\n'
+        "export const register = (server: McpServer) => {\n"
+        '  server.registerTool("plain_tool", cfg, async () => ({ content: [] }));\n'
+        "};\n"
+    )
+    _, by4 = _eval({"src/plain.ts": ts_none}, "r5_1_ts_declare_none")
+    assert by4["AP-07"].status == "PATTERN_FOUND"
+    assert by4["AP-08"].status == "ANDON_STOP"
+    assert "declare none" in (by4["AP-08"].andon_reason or "").lower()
+
+
+def test_r5_3_subprocess_list_var_type_annotation_and_exec_prefix(tmp_path: Path) -> None:
+    """R5-3: Single-assigned list variable and list[str]/Sequence[str] annotated param are subprocess_parameterized (warning); unresolved var never says 'non-list'; FACT-EXEC- / exec_surface."""
+    # 1. Single-assigned list variable -> warning subprocess_parameterized (not risk!)
+    d1 = tmp_path / "r5_3_list_var"
+    d1.mkdir()
+    (d1 / "gh_helper.py").write_text(
+        "import subprocess\n"
+        "def run_gh(endpoint: str):\n"
+        '    command = ["gh", "api", endpoint, "--method", "GET"]\n'
+        "    return subprocess.run(command, capture_output=True, check=True)\n",
+        encoding="utf-8",
+    )
+    sc1 = scan_repository(d1)
+    assert any("subprocess_parameterized" in f.control_tags and f.signal == "warning" for f in sc1.facts)
+    assert not any("dangerous_execution" in f.control_tags for f in sc1.facts)
+
+    # 2. Type-annotated list[str] / Sequence[str] parameter -> warning subprocess_parameterized
+    d2 = tmp_path / "r5_3_typed_param"
+    d2.mkdir()
+    (d2 / "runner.py").write_text(
+        "import subprocess\n"
+        "from typing import Sequence\n"
+        "def exec_cmd(argv: Sequence[str]):\n"
+        "    return subprocess.run(argv, check=True)\n",
+        encoding="utf-8",
+    )
+    sc2 = scan_repository(d2)
+    assert any("subprocess_parameterized" in f.control_tags and f.signal == "warning" for f in sc2.facts)
+    assert not any("dangerous_execution" in f.control_tags for f in sc2.facts)
+
+    # 3. Unresolved dynamic variable -> risk, FACT-EXEC-, exec_surface (never FACT-RCE- or 'non-list'!)
+    d3 = tmp_path / "r5_3_unresolved_var"
+    d3.mkdir()
+    (d3 / "dyn.py").write_text(
+        "import subprocess\n"
+        "def run_any(cmd):\n"
+        "    return subprocess.run(cmd)\n",
+        encoding="utf-8",
+    )
+    sc3 = scan_repository(d3)
+    risks = [f for f in sc3.facts if "dangerous_execution" in f.control_tags]
+    assert len(risks) == 1
+    assert risks[0].fact_id.startswith("FACT-EXEC-")
+    assert "exec_surface" in risks[0].control_tags
+    assert "rce_surface" not in risks[0].control_tags
+    assert "non-list" not in risks[0].summary.lower()
+    assert "non-literal" in risks[0].summary.lower()
+
+    # 4. shell=True with list var is STILL risk (FACT-EXEC-)
+    d4 = tmp_path / "r5_3_shell_true"
+    d4.mkdir()
+    (d4 / "sh.py").write_text(
+        "import subprocess\n"
+        'command = ["echo", "hi"]\n'
+        "subprocess.run(command, shell=True)\n",
+        encoding="utf-8",
+    )
+    sc4 = scan_repository(d4)
+    assert any(f.fact_id.startswith("FACT-EXEC-") and f.signal == "risk" for f in sc4.facts)
+
+
+def test_r5_4_ap04_cites_env_lookup_file_and_line_with_secret_management_domain(tmp_path: Path) -> None:
+    """R5-4: AP-04 PATTERN_FOUND cites concrete file:line env lookup locations (var name only, no values) and uses secret_management domain."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    d = tmp_path / "r5_4_env_cite"
+    d.mkdir()
+    (d / "client.py").write_text(
+        "import os\n"
+        "OPENAI_API_KEY = os.environ['OPENAI_API_KEY']\n",
+        encoding="utf-8",
+    )
+    sc = scan_repository(d)
+    by = {q.id: q for q in match_questionnaire(load_questions(None), sc, offline=True)}
+    ap04 = by["AP-04"]
+    assert ap04.status == "PATTERN_FOUND"
+    file_cits = [c for c in ap04.citations if c.file_path == "client.py" and c.line_start == 2]
+    assert len(file_cits) >= 1, f"Expected concrete client.py:2 citation, got {ap04.citations}"
+    assert "client.py:2" in ap04.answer_draft
+    scan_level_sec = [f for f in sc.facts if "secret_management_env_only" in f.control_tags]
+    assert len(scan_level_sec) == 1
+    assert scan_level_sec[0].domain == "secret_management"
+
+
+def test_r5_5_ap11_and_ap13_explicit_disablement_and_unevaluated_datastores(tmp_path: Path) -> None:
+    """R5-5: Explicit encryption/TLS disablement across Terraform & app code and unevaluated datastore types halt AP-11 / AP-13."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        sc = scan_repository(d)
+        return sc, {q.id: q for q in match_questionnaire(load_questions(None), sc, offline=True)}
+
+    base_ap11 = (
+        'resource "aws_kms_key" "main" {\n  enable_key_rotation = true\n}\n'
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "b" {\n'
+        '  bucket = "data"\n'
+        '  rule {\n    apply_server_side_encryption_by_default {\n'
+        '      sse_algorithm = "aws:kms"\n      kms_master_key_id = aws_kms_key.main.arn\n'
+        '    }\n  }\n}\n'
+    )
+    # Baseline AP-11 alone -> PATTERN_FOUND
+    _, b_ok = _eval({"main.tf": base_ap11}, "r5_5_ap11_ok")
+    assert b_ok["AP-11"].status == "PATTERN_FOUND"
+
+    # Explicit disablements on other datastore types -> all halt AP-11
+    ap11_bad_cases = [
+        ("elasticache_false", 'resource "aws_elasticache_replication_group" "r" {\n  at_rest_encryption_enabled = false\n}\n'),
+        ("opensearch_false", 'resource "aws_opensearch_domain" "o" {\n  encrypt_at_rest {\n    enabled = false\n  }\n}\n'),
+        ("dynamodb_false", 'resource "aws_dynamodb_table" "d" {\n  server_side_encryption {\n    enabled = false\n  }\n}\n'),
+        ("azurerm_false", 'resource "azurerm_storage_account" "a" {\n  infrastructure_encryption_enabled = false\n}\n'),
+        ("ebs_false", 'resource "aws_ebs_volume" "v" {\n  encrypted = false\n}\n'),
+        ("sqs_false", 'resource "aws_sqs_queue" "q" {\n  sqs_managed_sse_enabled = false\n}\n'),
+        ("kinesis_none", 'resource "aws_kinesis_stream" "k" {\n  encryption_type = "NONE"\n}\n'),
+    ]
+    for cname, extra_tf in ap11_bad_cases:
+        _, b = _eval({"main.tf": base_ap11 + "\n" + extra_tf}, f"r5_5_ap11_{cname}")
+        assert b["AP-11"].status == "ANDON_STOP", f"AP-11 failed to halt for {cname}"
+
+    # Unevaluated datastore without explicit disablement -> still halts AP-11 with neutral reason
+    _, b_uneval = _eval(
+        {"main.tf": base_ap11 + '\nresource "aws_dynamodb_table" "tbl" {\n  name = "sessions"\n}\n'},
+        "r5_5_ap11_uneval_ddb",
+    )
+    assert b_uneval["AP-11"].status == "ANDON_STOP"
+    assert "does not evaluate" in (b_uneval["AP-11"].andon_reason or "").lower()
+    assert "aws_dynamodb_table" in (b_uneval["AP-11"].andon_reason or "")
+
+    # AP-13 baseline TLS 1.3 listener -> PATTERN_FOUND
+    base_ap13 = (
+        'resource "aws_lb_listener" "https" {\n'
+        '  port = 443\n  protocol = "HTTPS"\n'
+        '  ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06"\n}\n'
+    )
+    _, b13_ok = _eval({"main.tf": base_ap13}, "r5_5_ap13_ok")
+    assert b13_ok["AP-13"].status == "PATTERN_FOUND"
+
+    ap13_bad_cases = [
+        ("transit_false", {"main.tf": base_ap13 + '\nresource "aws_elasticache_replication_group" "r" {\n  transit_encryption_enabled = false\n}\n'}),
+        ("rds_force_ssl_0", {"main.tf": base_ap13 + '\nresource "aws_db_parameter_group" "p" {\n  parameter {\n    name = "rds.force_ssl"\n    value = "0"\n  }\n}\n'}),
+        ("psycopg_disable", {"main.tf": base_ap13, "app/db.py": "import psycopg2\npsycopg2.connect(dsn, sslmode='disable')\n"}),
+        ("node_reject_false", {"main.tf": base_ap13, "src/http.ts": "const agent = new https.Agent({ rejectUnauthorized: false });\n"}),
+        ("node_tls_env_0", {"main.tf": base_ap13, "src/env.ts": 'process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";\n'}),
+        ("azure_https_false", {"main.tf": base_ap13 + '\nresource "azurerm_storage_account" "s" {\n  enable_https_traffic_only = false\n}\n'}),
+        ("gcp_require_ssl_false", {"main.tf": base_ap13 + '\nresource "google_sql_database_instance" "db" {\n  settings {\n    ip_configuration {\n      require_ssl = false\n    }\n  }\n}\n'}),
+    ]
+    for cname, files_map in ap13_bad_cases:
+        _, b = _eval(files_map, f"r5_5_ap13_{cname}")
+        assert b["AP-13"].status == "ANDON_STOP", f"AP-13 failed to halt for {cname}"
+
+
+def test_r5_12_to_r5_24_app_code_hardening(tmp_path: Path, monkeypatch) -> None:
+    """R5-12..R5-24: verify=False crash fix, per-file exception guard, TLS/HSTS>=180d, MCP arrays/helpers, JWT pos/splat, LLM catalog, typed secrets, RBAC exact, enterprise SDKs, pydantic-settings, non-prod parse isolation, relative imports, Django/Express."""
+    from aegis_prep import extractor as ext_mod
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir(parents=True)
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        sc = scan_repository(d)
+        return sc, {q.id: q for q in match_questionnaire(load_questions(None), sc, offline=True)}
+
+    hsts = (
+        "from fastapi import FastAPI\napp = FastAPI()\n"
+        "@app.middleware('http')\nasync def hsts(req, call_next):\n"
+        "    resp = await call_next(req)\n"
+        "    resp.headers['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains'\n"
+        "    return resp\n"
+    )
+
+    # R5-12: boto3.client('s3', verify=False) no longer crashes with UnboundLocalError
+    _, b12 = _eval({"app/s3.py": "import boto3\ns3 = boto3.client('s3', verify=False)\n"}, "r5_12_boto3")
+    assert b12["AP-13"].status == "ANDON_STOP"
+
+    # R5-12: per-file unexpected exception guard records file_analysis_failed and continues scan
+    orig_analyze = ext_mod._analyze_python_file
+
+    def _boom(*args, **kwargs):
+        if args and str(args[0]).endswith("boom.py"):
+            raise RuntimeError("simulated analyzer failure")
+        return orig_analyze(*args, **kwargs)
+
+    monkeypatch.setattr(ext_mod, "_analyze_python_file", _boom)
+    sc_boom, b_boom = _eval({"app/boom.py": "x = 1\n", "app/ok.py": "y = 2\n"}, "r5_12_guard")
+    monkeypatch.setattr(ext_mod, "_analyze_python_file", orig_analyze)
+    assert sc_boom.stats["parse_failed_files_count"] == 1
+    assert any("file_analysis_failed" in f.control_tags and "RuntimeError" in f.summary for f in sc_boom.facts)
+    assert b_boom["AP-04"].status == "ANDON_STOP"
+
+    # R5-13: session.verify = False, aiohttp ssl=False, and HSTS max-age=1 (<180d) halt AP-13
+    _, b13a = _eval({"app/m.py": hsts, "app/c.py": "import requests\ns = requests.Session()\ns.verify = False\n"}, "r5_13_attr")
+    assert b13a["AP-13"].status == "ANDON_STOP"
+    _, b13b = _eval({"app/m.py": hsts, "app/c.py": "import aiohttp\nc = aiohttp.TCPConnector(ssl=False)\n"}, "r5_13_aio")
+    assert b13b["AP-13"].status == "ANDON_STOP"
+    _, b13c = _eval({"app/m.py": "def h(r):\n    r.headers['Strict-Transport-Security'] = 'max-age=1'\n"}, "r5_13_short_hsts")
+    assert b13c["AP-13"].status == "ANDON_STOP"
+
+    # R5-14: TS const TOOLS array & Python helper writes(...)
+    ts_arr = (
+        'import { Server } from "@modelcontextprotocol/sdk/server/index.js";\n'
+        'import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";\n'
+        'const TOOLS = [\n'
+        '  { name: "a", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },\n'
+        '  { name: "b" },\n'
+        '];\n'
+        'server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));\n'
+    )
+    _, b14 = _eval({"src/index.ts": ts_arr}, "r5_14_ts_arr")
+    assert b14["AP-07"].status == "ANDON_STOP"
+    assert b14["AP-08"].status == "ANDON_STOP"
+
+    # R5-15: JWT positional options and **kwargs splat halt AP-21
+    _, b15a = _eval({"app/a.py": "import jwt\ndef f(t, k): return jwt.decode(t, k, ['HS256'], {'verify_signature': False})\n"}, "r5_15_pos")
+    assert b15a["AP-21"].status == "ANDON_STOP"
+    _, b15b = _eval({"app/a.py": "import jwt\nKW = {'options': {'verify_signature': False}}\ndef f(t, k): return jwt.decode(t, k, algorithms=['HS256'], **KW)\n"}, "r5_15_splat")
+    assert b15b["AP-21"].status == "ANDON_STOP"
+
+    # R5-16 & R5-20: Commercial multiline/dynamic TS + AnthropicBedrock/boto3.Session/import openai AzureOpenAI
+    az_py = "import os\nimport openai\nc = openai.AzureOpenAI(azure_endpoint=os.environ['AZURE_OPENAI_ENDPOINT'], api_version='2024-06-01')\n"
+    _, b20 = _eval({"app/llm.py": az_py}, "r5_20_import_openai_az")
+    assert b20["AP-02"].status == "PATTERN_FOUND"
+    _, b16 = _eval({"app/llm.py": az_py, "src/b.ts": "import {\n  ChatOpenAI,\n} from '@langchain/openai';\n"}, "r5_16_ml_ts")
+    assert b16["AP-02"].status == "ANDON_STOP"
+
+    # R5-17: Typed, attribute, and subscript secret assignments halt AP-04
+    hex_val = "9f86d081884c7d659a2feaa0c55ad015"
+    for cname, code in (
+        ("typed", f'class S:\n    azure_openai_api_key: str = "{hex_val}"\n'),
+        ("attr", f'import openai\nopenai.api_key = "{hex_val}"\n'),
+        ("sub", f'app.config["SECRET_KEY"] = "{hex_val}"\n'),
+    ):
+        _, b17 = _eval({"app/env.py": az_py, "app/s.py": code}, f"r5_17_{cname}")
+        assert b17["AP-04"].status == "ANDON_STOP", f"R5-17 failed for {cname}"
+
+    # R5-18: check_role_exists does NOT match AP-22
+    _, b18 = _eval(
+        {"scripts/iam.py": "def check_role_exists(iam, name):\n    return bool(name)\ndef main():\n    check_role_exists(None, 'r')\n"},
+        "r5_18_iam",
+    )
+    assert b18["AP-22"].status == "ANDON_STOP"
+
+    # R5-19, R5-21, R5-22, R5-23, R5-24
+    _, b19 = _eval(
+        {
+            "app/auth.py": "import jwt\ndef v(t, k): return jwt.decode(t, k, algorithms=['HS256'])\n",
+            "tests/test_auth.py": "import jwt\ndef test_v(t): jwt.decode(t, options={'verify_signature': False})\n",
+        },
+        "r5_19_test_jwt",
+    )
+    assert b19["AP-21"].status == "PATTERN_FOUND"
+
+    _, b21 = _eval(
+        {"app/cfg.py": "from pydantic_settings import BaseSettings\nclass Settings(BaseSettings):\n    openai_api_key: str\n"},
+        "r5_21_pydantic",
+    )
+    assert b21["AP-04"].status == "PATTERN_FOUND"
+
+    _, b22 = _eval(
+        {"app/llm.py": az_py, "requirements.txt": "openai\n", "tests/broken.py": "def broken(:\n    pass\n"},
+        "r5_22_nonprod_syntax",
+    )
+    assert b22["AP-02"].status == "PATTERN_FOUND"
+    assert b22["AP-03"].status == "PATTERN_FOUND"
+
+    _, b23 = _eval(
+        {"requirements.txt": "boto3\n", "app/p/__init__.py": "from .openai import F\n", "app/p/openai.py": "import boto3\nb = boto3.client('bedrock-runtime')\n"},
+        "r5_23_relative",
+    )
+    assert b23["AP-02"].status == "PATTERN_FOUND"
+    assert b23["AP-03"].status == "PATTERN_FOUND"
+
+    _, b24_dj = _eval({"proj/settings.py": "SECURE_SSL_REDIRECT = True\nSECURE_HSTS_SECONDS = 31536000\n"}, "r5_24_django")
+    assert b24_dj["AP-13"].status == "PATTERN_FOUND"
+    _, b24_ex = _eval({"server.js": "const helmet = require('helmet');\napp.use(helmet());\n"}, "r5_24_helmet")
+    assert b24_ex["AP-13"].status == "PATTERN_FOUND"
+
+
+def test_r5_26_to_r5_40_iac_and_docker(tmp_path: Path) -> None:
+    """Round 5 Wave B (R5-26..R5-40): Dockerfile heredocs/tags/USER, Terraform heredocs/S3/TLS/KMS/SG/count/Azure."""
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    def _eval(files: dict[str, str], name: str):
+        d = tmp_path / name
+        d.mkdir()
+        for rel, body in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+        scan = scan_repository(d)
+        by_id = {q.id: q for q in match_questionnaire(load_questions(None), scan, offline=True)}
+        return scan, by_id
+
+    # R5-26: Dockerfile BuildKit heredoc filename delim, <<< herestring, and unclosed heredoc
+    _, b26a = _eval(
+        {"Dockerfile": "FROM python:3.12.4-slim\nCOPY <<robots.txt /app/robots.txt\nUser-agent: *\nrobots.txt\nFROM nginx:latest\nUSER root\n"},
+        "r5_26_filename_delim",
+    )
+    assert b26a["AP-17"].status == "ANDON_STOP"
+    assert b26a["AP-18"].status == "ANDON_STOP"
+
+    _, b26b = _eval(
+        {"Dockerfile": "FROM python:3.12.4-slim\nRUN psql <<<\"SELECT 1\"\nUSER root\n"},
+        "r5_26_herestring",
+    )
+    assert b26b["AP-17"].status == "ANDON_STOP"
+
+    s26c, b26c = _eval(
+        {"Dockerfile": "FROM python:3.12.4-slim\nRUN <<EOF\necho hi\nUSER app\n"},
+        "r5_26_unclosed",
+    )
+    assert any("dockerfile_parse_incomplete" in f.control_tags for f in s26c.facts)
+    assert b26c["AP-17"].status == "ANDON_STOP"
+    assert b26c["AP-18"].status == "ANDON_STOP"
+
+    # R5-27: Indented heredoc terminator in Terraform <<EOF must NOT swallow following resources
+    tf_27 = (
+        'resource "aws_kms_key" "ok" { enable_key_rotation = true }\n'
+        'resource "aws_iam_role" "r" {\n  assume_role_policy = <<EOF\n  {}\n  EOF\n}\n'
+        'resource "aws_db_instance" "bad" { storage_encrypted = false }\n'
+    )
+    _, b27 = _eval({"main.tf": tf_27}, "r5_27_indented_eof")
+    assert b27["AP-11"].status == "ANDON_STOP"
+
+    # R5-28: Floating flavor/channel tags with embedded digits must halt AP-18
+    for idx, img in enumerate(("ghcr.io/astral-sh/uv:python3.12-bookworm-slim", "node:lts-alpine3.20", "nginx:stable-alpine3.20")):
+        _, b28 = _eval({"Dockerfile": f"FROM {img}\nUSER app\n"}, f"r5_28_{idx}")
+        assert b28["AP-18"].status == "ANDON_STOP", f"floating tag {img} must halt AP-18"
+
+    # R5-29: Directory-scoped S3 PAB + indexed reference aws_s3_bucket.data[0].id
+    _, b29a = _eval(
+        {
+            "infra/modules/logs/main.tf": (
+                'resource "aws_s3_bucket" "this" {}\n'
+                'resource "aws_s3_bucket_public_access_block" "this" {\n'
+                '  bucket = aws_s3_bucket.this.id\n'
+                '  block_public_acls = true\n  block_public_policy = true\n'
+                '  ignore_public_acls = true\n  restrict_public_buckets = true\n}\n'
+            ),
+            "infra/modules/public_assets/main.tf": 'resource "aws_s3_bucket" "this" {}\n',
+        },
+        "r5_29_cross_dir",
+    )
+    assert b29a["AP-14"].status == "ANDON_STOP"
+
+    _, b29b = _eval(
+        {
+            "main.tf": (
+                'resource "aws_s3_bucket" "data" { count = 1 }\n'
+                'resource "aws_s3_bucket_public_access_block" "data" {\n'
+                '  bucket = aws_s3_bucket.data[0].id\n'
+                '  block_public_acls = true\n  block_public_policy = true\n'
+                '  ignore_public_acls = true\n  restrict_public_buckets = true\n}\n'
+            )
+        },
+        "r5_29_indexed",
+    )
+    assert b29b["AP-14"].status == "PATTERN_FOUND"
+
+    # R5-30: Second S3 bucket without SSE or EFS without encrypted halts AP-11
+    _, b30 = _eval(
+        {
+            "main.tf": (
+                'resource "aws_s3_bucket" "a" {}\n'
+                'resource "aws_s3_bucket_server_side_encryption_configuration" "a" {\n'
+                '  bucket = aws_s3_bucket.a.id\n'
+                '  rule { apply_server_side_encryption_by_default { sse_algorithm = "aws:kms" } }\n}\n'
+                'resource "aws_efs_file_system" "efs" {}\n'
+            )
+        },
+        "r5_30_efs",
+    )
+    assert b30["AP-11"].status == "ANDON_STOP"
+
+    # R5-31: Omitted protocol, var protocol, and >32-space aligned HTTP listener halt AP-13
+    https_l = 'resource "aws_lb_listener" "https" {\n  protocol = "HTTPS"\n  ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06"\n}\n'
+    _, b31a = _eval({"main.tf": https_l + 'resource "aws_lb_listener" "l" {\n  port = 80\n  default_action { type = "forward" }\n}\n'}, "r5_31_omit")
+    assert b31a["AP-13"].status == "ANDON_STOP"
+    _, b31b = _eval({"main.tf": https_l + 'resource "aws_lb_listener" "l" {\n  protocol                                        = "HTTP"\n  default_action { type = "forward" }\n}\n'}, "r5_31_fmt")
+    assert b31b["AP-13"].status == "ANDON_STOP"
+
+    # R5-32: rotation_period_in_days = 2560 halts AP-12
+    _, b32 = _eval(
+        {"main.tf": 'resource "aws_kms_key" "k" {\n  enable_key_rotation = true\n  rotation_period_in_days = 2560\n}\n'},
+        "r5_32_rot_days",
+    )
+    assert b32["AP-12"].status == "ANDON_STOP"
+
+    # R5-33: Conditional count note, log group 0=indefinite & N of M, omitted DB backup halts AP-26
+    _, b33 = _eval(
+        {
+            "main.tf": (
+                'resource "aws_kms_key" "k" {\n  count = var.enable ? 1 : 0\n  enable_key_rotation = true\n}\n'
+                'resource "aws_cloudwatch_log_group" "g1" {\n  name = "/a"\n  retention_in_days = 0\n}\n'
+                'resource "aws_cloudwatch_log_group" "g2" {\n  name = "/b"\n}\n'
+                'resource "aws_db_instance" "db" {\n  storage_encrypted = true\n}\n'
+            )
+        },
+        "r5_33_counts",
+    )
+    assert b33["AP-12"].status == "PATTERN_FOUND" and "(conditional: count)" in b33["AP-12"].answer_draft
+    assert b33["AP-25"].status == "ANDON_STOP" and "omit `retention_in_days`" in b33["AP-25"].answer_draft
+    assert b33["AP-26"].status == "ANDON_STOP"
+    assert b33["AP-11"].status == "PATTERN_FOUND"  # R5-38: omitted kms_key_id = AWS-managed KMS
+
+    # R5-34: aws:SecureTransport in heredoc JSON, jsonencode, and data.aws_iam_policy_document
+    _, b34a = _eval(
+        {"main.tf": 'resource "aws_s3_bucket_policy" "p" {\n  policy = jsonencode({ Statement = [{ Effect = "Deny", Condition = { Bool = { "aws:SecureTransport" = "false" } } }] })\n}\n'},
+        "r5_34_jsonencode",
+    )
+    assert b34a["AP-13"].status == "PATTERN_FOUND"
+    _, b34b = _eval(
+        {
+            "main.tf": 'resource "aws_s3_bucket_policy" "p" {\n  policy = data.aws_iam_policy_document.tls.json\n}\n',
+            "z_iam.tf": 'data "aws_iam_policy_document" "tls" {\n  statement {\n    effect = "Deny"\n    condition {\n      test = "Bool"\n      variable = "aws:SecureTransport"\n      values = ["false"]\n    }\n  }\n}\n',
+        },
+        "r5_34_data_doc",
+    )
+    assert b34b["AP-13"].status == "PATTERN_FOUND"
+
+    # R5-35 & R5-36: Stage USER inheritance, distroless:nonroot, .devcontainer & tests/ Dockerfile ignored for AP-17
+    _, b35 = _eval(
+        {
+            "Dockerfile": "FROM python:3.12.4-slim AS base\nUSER app\nFROM base AS runtime\nCMD [\"python\"]\n",
+            ".devcontainer/Dockerfile": "FROM ubuntu:latest\nUSER root\n",
+            "tests/Dockerfile": "FROM ubuntu:latest\n",
+        },
+        "r5_35_36_docker",
+    )
+    assert b35["AP-17"].status == "PATTERN_FOUND"
+    assert b35["AP-18"].status == "PATTERN_FOUND"
+
+    # R5-37, R5-39, R5-40: VPC CIDR ref + non-SG module OK; output heredoc ignored; Azure NSG halts AP-20
+    _, b37 = _eval(
+        {
+            "main.tf": (
+                'module "vpc" { source = "terraform-aws-modules/vpc/aws" }\n'
+                'resource "aws_security_group" "sg" {\n  ingress {\n    from_port = 5432\n    to_port = 5432\n    protocol = "tcp"\n    cidr_blocks = [aws_vpc.main.cidr_block, var.office_cidr]\n  }\n}\n'
+                'output "usage" {\n  value = <<EOT\nresource "aws_kms_key" "fake" { enable_key_rotation = true }\nEOT\n}\n'
+            ),
+            "variables.tf": 'variable "office_cidr" { default = "10.1.0.0/16" }\n',
+        },
+        "r5_37_39_tf",
+    )
+    assert b37["AP-20"].status == "PATTERN_FOUND"
+    assert b37["AP-12"].status == "ANDON_STOP"
+
+    _, b40 = _eval(
+        {"main.tf": 'resource "azurerm_network_security_group" "nsg" {\n  security_rule { name = "a" }\n}\n'},
+        "r5_40_azure_nsg",
+    )
+    assert b40["AP-20"].status == "ANDON_STOP"
+    assert "does not evaluate" in (b40["AP-20"].andon_reason or "")
+
+
+
+
 
 
 

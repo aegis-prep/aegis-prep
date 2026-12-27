@@ -98,7 +98,7 @@ def test_cli_offline_end_to_end_and_html_integrity(tmp_path: Path) -> None:
     # 8a. Inline backticks rendered as <code class="inline-code"> while data-copy-text stays plain
     assert '<code class="inline-code">' in html_text
     assert 'data-copy-text="' in html_text
-    assert 'data-copy-text="Third-party AI, cloud' in html_text
+    assert 'data-copy-text="[DRAFT - static pattern match only; review before sending] Third-party AI, cloud' in html_text
     # 8b. Specular highlight & subtle technical grid, modernized cards without legacy 4px left border
     assert "inset 0 1px 0 rgba(255, 255, 255, 0.06)" in html_text
     assert "border-left: 4px solid" not in html_text
@@ -343,11 +343,14 @@ def test_a6_cli_exit_codes_fail_on_input_errors_and_utf16_skip(tmp_path: Path, c
     clean_repo.mkdir()
     (clean_repo / "app.py").write_text("x = 1\n", encoding="utf-8")
     (clean_repo / "utf16_note.txt").write_bytes("hello utf16\n".encode("utf-16"))
+    (clean_repo / "utf16_corrupt.txt").write_bytes(b"\xff\xfe\x00")
     rc_andon = main(["scan", "--repo", str(clean_repo), "--out", str(tmp_path / "o3"), "--fail-on", "andon"])
     assert rc_andon == 1
     facts = json.loads((tmp_path / "o3" / "scan_facts.json").read_text(encoding="utf-8"))
+    # R5-49: Valid UTF-16 BOM files are decoded & scanned; undecodable UTF-16 is skipped and marked unreadable
+    assert facts["repository"]["files_scanned"] == 2
     assert facts["stats"]["skipped_utf16_files_count"] == 1
-    assert "utf16_note.txt" not in facts["file_hashes"]
+    assert "utf16_corrupt.txt" in facts["stats"]["unreadable_files"]
 
 
 
@@ -578,14 +581,18 @@ def test_r3_p1_packaging_manifest_check_dist_and_publish_workflow(tmp_path: Path
     import importlib.util
     import io
     import re
+    import sys
     import tarfile
     import tomllib
     import zipfile
 
     repo_root = Path(__file__).resolve().parent.parent
 
-    # 0. A-11: Verbatim Apache-2.0 LICENSE text
-    license_sha = hashlib.sha256((repo_root / "LICENSE").read_bytes()).hexdigest()
+    # 0. A-11: Verbatim Apache-2.0 LICENSE text (normalize CRLF on Windows autocrlf checkouts)
+    raw_license = (repo_root / "LICENSE").read_bytes()
+    if sys.platform == "win32":
+        raw_license = raw_license.replace(b"\r\n", b"\n")
+    license_sha = hashlib.sha256(raw_license).hexdigest()
     assert license_sha == "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 
     # 1. pyproject.toml build-system & project metadata
@@ -705,10 +712,20 @@ def test_r4_a5_non_utf8_filename_and_lone_surrogate_do_not_crash(tmp_path: Path)
     (out_dir / "scan_facts.json").read_bytes().decode("utf-8")
     (out_dir / "evidence_room_report.html").read_bytes().decode("utf-8")
 
-    # Normal fixture manifest_sha256 MUST stay identical to v0.1.1
+    # Normal fixture manifest_sha256 MUST stay identical to v0.1.1 (normalize CRLF on Windows checkouts)
     from aegis_prep.extractor import scan_repository
 
-    fix_scan = scan_repository(FIXTURE_REPO)
+    if sys.platform == "win32":
+        import shutil
+
+        lf_fixture = tmp_path / "lf_sample_ai_saas"
+        shutil.copytree(FIXTURE_REPO, lf_fixture)
+        for fp in lf_fixture.rglob("*"):
+            if fp.is_file():
+                fp.write_bytes(fp.read_bytes().replace(b"\r\n", b"\n"))
+        fix_scan = scan_repository(lf_fixture)
+    else:
+        fix_scan = scan_repository(FIXTURE_REPO)
     assert fix_scan.repository["manifest_sha256"] == "c6bb7488990ed0f8e182a5d48f19b83694db038318144b0beee29c4b35bdbfff"
 
 
@@ -887,7 +904,7 @@ def test_r4b_2_env_fallback_is_warning_not_risk_and_neutral_ap04_copy(tmp_path: 
     assert "rotate" not in combined_fb
     assert "purge" not in combined_fb
 
-    # 2. Newly added case-insensitive placeholders -> NOT flagged as fallback
+    # 2. R6-16: Placeholder-like non-empty literal defaults ALSO halt AP-04 neutrally (warning, not hardcoded secret risk)
     for ph in ("none", "NULL", "xxx", "Test", "empty", "not-needed", "NO-KEY"):
         repo_ph = tmp_path / f"repo_ph_{ph}"
         repo_ph.mkdir()
@@ -900,7 +917,8 @@ def test_r4b_2_env_fallback_is_warning_not_risk_and_neutral_ap04_copy(tmp_path: 
         assert rc_ph == 0
         data_ph = json.loads((out_ph / "scan_facts.json").read_text(encoding="utf-8"))
         ap04_ph = [r for r in data_ph["questionnaire_summary"]["results"] if r["id"] == "AP-04"][0]
-        assert ap04_ph["status"] == "PATTERN_FOUND", f"Placeholder {ph!r} unexpectedly halted AP-04"
+        assert ap04_ph["status"] == "ANDON_STOP", f"Non-empty literal default {ph!r} must halt AP-04 under R6-16"
+        assert "rotate" not in (ap04_ph["andon_reason"] or "").lower()
 
     # 3. Real literal secret -> still signal="risk", --fail-on risk exits 2, checklist includes rotate
     repo_lit = tmp_path / "repo_lit"
@@ -931,6 +949,230 @@ def test_r4b_5_deep_attribute_chain_python_no_traceback(tmp_path: Path, capsys) 
     assert "RecursionError" not in captured.err
     data = json.loads((out_dir / "scan_facts.json").read_text(encoding="utf-8"))
     assert data["stats"]["parse_failed_files_count"] == 1
+
+
+def test_r5_2_honest_hardcoded_secret_tile_and_value_masked_wording(tmp_path: Path, capsys) -> None:
+    """R5-2: OAuth2PasswordBearer(tokenUrl=...) must show 0 Hardcoded-credential pattern matches and never say 'secret(s) redacted' or 'secret redaction(s)'."""
+    repo = tmp_path / "r5_2_oauth"
+    repo.mkdir()
+    (repo / "auth.py").write_text(
+        'from fastapi.security import OAuth2PasswordBearer\n'
+        'oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")\n',
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out_r5_2"
+    rc = main(["scan", "--repo", str(repo), "--out", str(out_dir)])
+    assert rc == 0
+    stdout = capsys.readouterr().out
+    assert "secret redaction(s)" not in stdout
+    assert "value(s) masked in snippet windows" in stdout
+    html = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    assert "Hardcoded-credential pattern matches" in html
+    assert "Secret Tokens Auto-Redacted" not in html
+    assert "secret(s) redacted" not in html
+    # KPI value for hardcoded credentials must be 0 even when snippet masking masked tokenUrl
+    assert '<div class="kpi-num">0</div>\n            <div class="kpi-lbl">Hardcoded-credential pattern matches</div>' in html
+
+
+def test_r5_6_json_disclaimer_review_required_checklist_and_draft_csv(tmp_path: Path) -> None:
+    """R5-6: JSON includes top-level disclaimer, per-item review_required=True, 1-item checklist on PATTERN_FOUND; Copy & CSV carry draft prefix and new filename."""
+    out_dir = tmp_path / "out_r5_6"
+    rc = main(["scan", "--repo", str(FIXTURE_REPO), "--questions", str(FIXTURE_CSV), "--out", str(out_dir)])
+    assert rc == 0
+    data = json.loads((out_dir / "scan_facts.json").read_text(encoding="utf-8"))
+    assert "disclaimer" in data and "not an audit" in data["disclaimer"].lower()
+    results = data["questionnaire_summary"]["results"]
+    assert all(r.get("review_required") is True for r in results)
+    pf_items = [r for r in results if r["status"] == "PATTERN_FOUND"]
+    assert len(pf_items) >= 1
+    assert all(len(r["human_action_checklist"]) >= 1 for r in pf_items)
+
+    html = (out_dir / "evidence_room_report.html").read_text(encoding="utf-8")
+    assert "aegis_prep_draft_triage.csv" in html
+    assert "aegis_prep_questionnaire_responses.csv" not in html
+    assert "[DRAFT - static pattern match only; review before sending] " in html
+
+
+def test_r5_7_no_tautological_n_of_n_or_provisioned_in_iac_drafts(tmp_path: Path) -> None:
+    """R5-7: IaC drafts say 'Declared in Terraform' instead of 'Provisioned' and avoid tautological 'N of N' when denominator is not independent."""
+    from aegis_prep.extractor import scan_repository
+    from aegis_prep.matcher import load_questions, match_questionnaire
+
+    scan = scan_repository(FIXTURE_REPO)
+    by = {q.id: q for q in match_questionnaire(load_questions(FIXTURE_CSV), scan, offline=True)}
+    for qid in ("AP-11", "AP-12", "AP-13", "AP-14", "AP-17", "AP-18", "AP-25"):
+        draft = by[qid].answer_draft
+        assert "Provisioned" not in draft, f"{qid} still says 'Provisioned': {draft}"
+        assert " of 1 " not in draft and " of 2 " not in draft, f"{qid} still has tautological 'N of N': {draft}"
+
+
+def test_r5_11_usage_errors_exit_with_code_3(capsys) -> None:
+    """R5-11: Argparse usage errors (--fail-on bogus, missing --repo, unknown subcommand) must exit 3 (matching --help), not 2."""
+    import pytest
+
+    for bad_argv in (
+        ["scan", "--repo", ".", "--fail-on", "bogus"],
+        ["scan"],
+        ["unknown-cmd"],
+    ):
+        with pytest.raises(SystemExit) as exc_info:
+            main(bad_argv)
+        assert exc_info.value.code == 3, f"Expected exit code 3 for {bad_argv}, got {exc_info.value.code}"
+        _ = capsys.readouterr()
+
+
+def test_r5_42_to_r5_53_leaks_robustness_performance_and_cli(tmp_path: Path, capsys) -> None:
+    """Round 5 Wave C (R5-42..R5-53): MemoryError guard, perf < 5s, leak/boundary/PGP/UTF-16/hash-withholding/path-redaction/CLI."""
+    import os
+    import subprocess
+    import time
+
+    # R5-42: 6 KB parser stack overflow does not crash with traceback
+    r42 = tmp_path / "r42"
+    r42.mkdir()
+    (r42 / "gen.py").write_text("x = " + "-" * 5967 + "1\n", encoding="utf-8")
+    (r42 / "ok.py").write_text("import os\nk = os.environ['OPENAI_API_KEY']\n", encoding="utf-8")
+    rc42 = main(["scan", "--repo", str(r42), "--out", str(tmp_path / "out42")])
+    err42 = capsys.readouterr().err
+    assert rc42 == 0 and "Traceback" not in err42
+
+    # R5-43: All 3 pathological inputs complete well under 5 seconds
+    r43a = tmp_path / "r43a"
+    r43a.mkdir()
+    (r43a / "a.ts").write_text(("a" * 19990 + "\n") * 20, encoding="utf-8")
+    t0 = time.monotonic()
+    assert main(["scan", "--repo", str(r43a), "--out", str(tmp_path / "out43a")]) == 0
+    assert time.monotonic() - t0 < 5.0
+
+    r43b = tmp_path / "r43b"
+    r43b.mkdir()
+    one_line = json.dumps({"tools": [{"name": f"t_{i}", "inputSchema": {"type": "object"}} for i in range(1000)]})
+    (r43b / "tools.json").write_text(one_line, encoding="utf-8")
+    t0 = time.monotonic()
+    assert main(["scan", "--repo", str(r43b), "--out", str(tmp_path / "out43b")]) == 0
+    assert time.monotonic() - t0 < 5.0
+
+    r43c = tmp_path / "r43c"
+    r43c.mkdir()
+    deps_json = json.dumps({"name": "x", "dependencies": {f"@acme/pkg-{i}": "^1.0.0" for i in range(12000)}}, indent=2)
+    (r43c / "package.json").write_text(deps_json, encoding="utf-8")
+    t0 = time.monotonic()
+    assert main(["scan", "--repo", str(r43c), "--out", str(tmp_path / "out43c")]) == 0
+    assert time.monotonic() - t0 < 5.0
+
+    # R5-44, R5-45, R5-46: Loopback DSN, special chars ?/#, compose list, Docker ENV space, CJK/\n boundary, PGP block, Example prefix
+    r_leak = tmp_path / "r_leak"
+    r_leak.mkdir()
+    pw_loop = "LoopbackPass98765432"
+    pw_q = "SpecQMark?Pass987654"
+    compose_sec = "ComposeSecretValue98765432109876543210"
+    docker_tok = "DockerSpaceEnvTokenValue9876543210"
+    ant_key = "sk-ant-api03-" + "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    pgp_body = "MIIPGPBodyLineSyntheticValue0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    ex_pw = "ExamplePrefixSecretValue98765432"
+    (r_leak / "docker-compose.yml").write_text(f"services:\n  web:\n    environment:\n      - SECRET_KEY_BASE={compose_sec}\n", encoding="utf-8")
+    (r_leak / "Dockerfile").write_text(f"FROM python:3.12.4-slim\nENV API_TOKEN {docker_tok}\nUSER app\n", encoding="utf-8")
+    (r_leak / "app.py").write_text(
+        f'import os\n'
+        f'DB1 = "postgresql://app:{pw_loop}@127.0.0.1:5432/prod"\n'
+        f'DB2 = "postgresql://app:{pw_q}@db.internal:5432/prod"\n'
+        f'# \u65e5\u672c\u8a9e\u30ad\u30fc{ant_key}\u3067\u3059\n'
+        f'PASSWORD = "{ex_pw}"\n'
+        f'PGP = """-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n{pgp_body}\n-----END PGP PRIVATE KEY BLOCK-----"""\n'
+        f'K = os.environ["OPENAI_API_KEY"]\n',
+        encoding="utf-8",
+    )
+    out_leak = tmp_path / "out_leak"
+    assert main(["scan", "--repo", str(r_leak), "--out", str(out_leak), "--include-snippets"]) == 0
+    raw_json = (out_leak / "scan_facts.json").read_text(encoding="utf-8")
+    raw_html = (out_leak / "evidence_room_report.html").read_text(encoding="utf-8")
+    for secret in (pw_loop, pw_q, compose_sec, docker_tok, ant_key, pgp_body, ex_pw):
+        assert secret not in raw_json, f"Secret leaked in JSON: {secret[:12]}"
+        assert secret not in raw_html, f"Secret leaked in HTML: {secret[:12]}"
+
+    # R5-49, R5-50, R5-51: UTF-16 .env scanned, file_sha256 withheld, snippet_sha256 null in default, token in path redacted
+    r_meta = tmp_path / "r_meta"
+    r_meta.mkdir()
+    gh_tok = "ghp_" + "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ak_val = "AKIA" + "Q7ZP4MX2LK9TR5WE"
+    (r_meta / ".env").write_bytes(f"AWS_ACCESS_KEY_ID={ak_val}\r\n".encode("utf-16"))
+    (r_meta / f"{gh_tok}.py").write_text("def broken(:\n", encoding="utf-8")
+    out_meta = tmp_path / "out_meta"
+    assert main(["scan", "--repo", str(r_meta), "--out", str(out_meta), "--full-manifest"]) == 0
+    meta_json_text = (out_meta / "scan_facts.json").read_text(encoding="utf-8")
+    meta_html_text = (out_meta / "evidence_room_report.html").read_text(encoding="utf-8")
+    meta_data = json.loads(meta_json_text)
+    assert gh_tok not in meta_json_text and gh_tok not in meta_html_text
+    assert meta_data["file_hashes"][".env"] == "withheld (secret-bearing file)"
+    assert all(f["snippet_sha256"] is None for f in meta_data["facts"])
+    ap04 = next(q for q in meta_data["questionnaire_summary"]["results"] if q["id"] == "AP-04")
+    assert ap04["status"] == "ANDON_STOP"
+
+    # R5-48: --trust-git works on a git worktree (where .git is a file) and isolates untracked files
+    wt_main = tmp_path / "wt_main"
+    wt_dir = tmp_path / "wt_checkout"
+    wt_main.mkdir()
+    (wt_main / "app.py").write_text('import os\nk = os.environ["OPENAI_API_KEY"]\n', encoding="utf-8")
+    git_env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
+    subprocess.run(["git", "-C", str(wt_main), "init", "-b", "main"], check=True, capture_output=True, env=git_env)
+    subprocess.run(["git", "-C", str(wt_main), "add", "."], check=True, capture_output=True, env=git_env)
+    subprocess.run(["git", "-C", str(wt_main), "commit", "-m", "init"], check=True, capture_output=True, env=git_env)
+    subprocess.run(["git", "-C", str(wt_main), "worktree", "add", "-b", "wt-br", str(wt_dir)], check=True, capture_output=True, env=git_env)
+    (wt_dir / "untracked.py").write_text('import boto3\nc = boto3.client("bedrock-runtime")\n', encoding="utf-8")
+    out_wt = tmp_path / "out_wt"
+    assert main(["scan", "--repo", str(wt_dir), "--out", str(out_wt), "--trust-git"]) == 0
+    wt_data = json.loads((out_wt / "scan_facts.json").read_text(encoding="utf-8"))
+    assert wt_data["repository"]["git_branch"] == "wt-br"
+    assert wt_data["stats"]["untracked_files_count"] == 1
+    assert next(q for q in wt_data["questionnaire_summary"]["results"] if q["id"] == "AP-02")["status"] == "ANDON_STOP"
+
+    # R5-48 & R5-53: --trust-git on non-git exits 3; --repo "" exits 3; --repo <file> exits 3; header-only CSV exits 3; intermediate symlink --out exits 3
+    non_git = tmp_path / "non_git"
+    non_git.mkdir()
+    (non_git / "a.py").write_text("x = 1\n", encoding="utf-8")
+    assert main(["scan", "--repo", str(non_git), "--out", str(tmp_path / "o_tg"), "--trust-git"]) == 3
+    assert main(["scan", "--repo", "", "--out", str(tmp_path / "o_empty")]) == 3
+    rc_file = main(["scan", "--repo", str(non_git / "a.py"), "--out", str(tmp_path / "o_file")])
+    err_file = capsys.readouterr().err
+    assert rc_file == 3 and "not a directory" in err_file.lower()
+    hdr_csv = tmp_path / "header_only.csv"
+    hdr_csv.write_text("id,category,question\n", encoding="utf-8")
+    assert main(["scan", "--repo", str(non_git), "--questions", str(hdr_csv), "--out", str(tmp_path / "o_csv")]) == 3
+    if hasattr(os, "symlink"):
+        outside = tmp_path / "outside_dir"
+        outside.mkdir()
+        link_in_repo = non_git / "linkdir"
+        try:
+            os.symlink(outside, link_in_repo)
+        except OSError:
+            pass
+        else:
+            assert main(["scan", "--repo", str(non_git), "--out", str(link_in_repo / "sub")]) == 3
+
+    # R5-47: Unreadable directory halts AP-04 (non-root POSIX only)
+    if os.name == "posix" and os.getuid() != 0:
+        r_perm = tmp_path / "r_perm"
+        (r_perm / "secret_dir").mkdir(parents=True)
+        (r_perm / "app.py").write_text("import os\nk = os.environ['OPENAI_API_KEY']\n", encoding="utf-8")
+        (r_perm / "secret_dir" / "a.env").write_text("AWS_ACCESS_KEY_ID=" + ak_val + "\n", encoding="utf-8")
+        os.chmod(r_perm / "secret_dir", 0o000)
+        try:
+            out_perm = tmp_path / "out_perm"
+            assert main(["scan", "--repo", str(r_perm), "--out", str(out_perm)]) == 0
+            pdata = json.loads((out_perm / "scan_facts.json").read_text(encoding="utf-8"))
+            assert pdata["stats"]["unreadable_files_count"] >= 1
+            ap04_p = next(q for q in pdata["questionnaire_summary"]["results"] if q["id"] == "AP-04")
+            assert ap04_p["status"] == "ANDON_STOP"
+        finally:
+            os.chmod(r_perm / "secret_dir", 0o755)
+
+
 
 
 

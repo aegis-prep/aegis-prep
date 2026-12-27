@@ -98,6 +98,8 @@ def build_html_report(
     files_scanned = int(scan.repository.get("files_scanned", 0))
     scanned_at = html.escape(scan.scanned_at)
     redactions_total = int(scan.stats.get("total_redactions_applied", 0))
+    hardcoded_secrets_count = int(scan.stats.get("hardcoded_secrets_detected", 0))
+    distinct_sdk_count = len({s.package.lower() for s in scan.subprocessors})
     total_facts = int(scan.stats.get("total_facts", 0))
     non_prod_count = int(scan.stats.get("non_production_files_skipped", 0))
     skipped_large_count = int(scan.stats.get("skipped_large_files_count", 0))
@@ -107,7 +109,7 @@ def build_html_report(
     truncated_lines_count = int(scan.stats.get("truncated_lines_count", 0))
     unreadable_files_count = int(scan.stats.get("unreadable_files_count", 0))
     excluded_dirs_count = int(scan.stats.get("excluded_dirs_count", 0))
-    mode_badge = "OFFLINE DETERMINISTIC"
+    mode_badge = "OFFLINE (GIT INVOKED LOCALLY)" if git_trusted else "OFFLINE DETERMINISTIC"
 
     categories = sorted({q.category for q in evaluated})
     category_options = "\n".join(
@@ -179,7 +181,7 @@ def build_html_report(
                 )
             sig_cls = f"sig-{html.escape(cit.signal)}"
             red_badge = (
-                f'<span class="redaction-pill">{cit.redactions_applied} secret(s) redacted</span>'
+                f'<span class="redaction-pill">{cit.redactions_applied} value(s) masked</span>'
                 if cit.redactions_applied > 0
                 else ""
             )
@@ -199,14 +201,19 @@ def build_html_report(
                 if has_snippet_content
                 else ""
             )
+            file_hash_short = (
+                "file:withheld"
+                if cit.file_sha256.startswith("withheld")
+                else f"file:{html.escape(cit.file_sha256[:12])}"
+            )
             hash_meta_html = (
                 f'<span title="Manifest SHA-256: {html.escape(cit.file_sha256)}">manifest:{html.escape(cit.file_sha256[:12])}</span>'
                 if is_scan_level
                 else (
-                    f'<span title="File SHA-256: {html.escape(cit.file_sha256)}">file:{html.escape(cit.file_sha256[:12])}</span>'
+                    f'<span title="File SHA-256: {html.escape(cit.file_sha256)}">{file_hash_short}</span>'
                     + (
                         f' <span title="Snippet SHA-256: {html.escape(cit.snippet_sha256)}">snip:{html.escape(cit.snippet_sha256[:12])}</span>'
-                        if has_snippet_content
+                        if (has_snippet_content and cit.snippet_sha256)
                         else ""
                     )
                     + f" {toggle_btn_html}"
@@ -274,7 +281,7 @@ def build_html_report(
               <div class="answer-box">
                 <div class="answer-head">
                   <span>Draft Response (review before sending)</span>
-                  <button type="button" class="mini-btn" data-copy-text="{html.escape(item.answer_draft)}">Copy Response</button>
+                  <button type="button" class="mini-btn" data-copy-text="{html.escape('[DRAFT - static pattern match only; review before sending] ' + item.answer_draft)}">Copy Response</button>
                 </div>
                 <p class="answer-text">{_render_inline_code(item.answer_draft)}</p>
               </div>
@@ -284,14 +291,15 @@ def build_html_report(
             """
         )
 
-    # Prepare structured export payload for CSV export JS
+    # Prepare structured export payload for CSV export JS (R5-6)
+    draft_prefix = "[DRAFT - static pattern match only; review before sending] "
     export_rows = [
         {
             "id": q.id,
             "category": q.category,
             "question": q.question,
             "status": "PATTERN FOUND IN CODE" if q.status == "PATTERN_FOUND" else "ACTION REQUIRED (ANDON STOP)",
-            "response_draft": q.answer_draft,
+            "response_draft": draft_prefix + q.answer_draft,
             "citations": "; ".join(
                 (
                     f"{c.fact_id}@scan-level[manifest:{c.file_sha256[:12]}]"
@@ -1517,6 +1525,7 @@ def build_html_report(
         Supported static analyzers cover <strong>Python (AST)</strong>, <strong>JavaScript/TypeScript (lexical/regex)</strong>, <strong>Terraform <code>resource</code> blocks</strong>, <strong>Dockerfiles</strong>, and 3 dependency manifests (<code>requirements.txt</code>, <code>pyproject.toml</code>, <code>package.json</code>).
         All draft responses require <strong>human review before sending</strong> to customers or auditors.
         <code>manifest_sha256</code> is computed over all scanned files; <code>scan_facts.json</code> <code>file_hashes</code> includes cited files only by default (pass <code>--full-manifest</code> for all files).
+        Masking applies broadly to secret-like shapes in snippet windows and may include non-secret values such as URLs or placeholders ({redactions_total} value(s) masked in snippet windows).
       </div>
       <div class="scope-metrics">
         <span>Scanned: {files_scanned}</span>
@@ -1526,7 +1535,7 @@ def build_html_report(
         <span>Skipped (UTF-16): {skipped_utf16_count}</span>
         <span>Parse failed: {parse_failed_count}</span>
         <span>Truncated lines (&gt;20k chars): {truncated_lines_count}</span>
-        <span>Unreadable files: {unreadable_files_count}</span>
+        <span>Unreadable files/dirs: {unreadable_files_count}</span>
         <span>Excluded dirs: {excluded_dirs_count}</span>
         {git_tracking_note}
       </div>
@@ -1534,7 +1543,7 @@ def build_html_report(
 
     <section class="summary-grid" aria-label="Scan Summary">
       <div class="panel">
-        <h2 class="panel-title">Pattern Match Ratio</h2>
+        <h2 class="panel-title">Pattern Match Result</h2>
         <div class="donut-wrap">
           <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="Pattern Match Donut Chart">
             <circle cx="66" cy="66" r="{radius:.1f}" fill="none" stroke="#1e293b" stroke-width="14" />
@@ -1582,12 +1591,12 @@ def build_html_report(
             <div class="kpi-lbl">Extracted AST / IaC Facts</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num">{len(scan.subprocessors)}</div>
+            <div class="kpi-num">{distinct_sdk_count}</div>
             <div class="kpi-lbl">Detected third-party SDKs</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-num">{redactions_total}</div>
-            <div class="kpi-lbl">Secret Tokens Auto-Redacted</div>
+            <div class="kpi-num">{hardcoded_secrets_count}</div>
+            <div class="kpi-lbl">Hardcoded-credential pattern matches</div>
           </div>
         </div>
         <div class="progress-bar" aria-hidden="true">
@@ -1606,7 +1615,7 @@ def build_html_report(
           <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
-          <span>Detected third-party SDKs ({len(scan.subprocessors)} manifest entries)</span>
+          <span>Detected third-party SDKs ({distinct_sdk_count} distinct known-SDK package(s); {len(scan.subprocessors)} manifest entries)</span>
         </span>
         <span class="muted-note">Click to expand / collapse</span>
       </summary>
@@ -1858,7 +1867,7 @@ def build_html_report(
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "aegis_prep_questionnaire_responses.csv";
+        a.download = "aegis_prep_draft_triage.csv";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

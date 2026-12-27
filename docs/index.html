@@ -556,10 +556,10 @@
         <span class="pill pill-sky">Zero Runtime Dependencies</span>
         <span class="pill pill-slate">Jidoka Andon-Stop Engine</span>
       </div>
-      <h1>Triage B2B Security Questionnaires with <span>SHA-256-Anchored Static Evidence</span> — Local &amp; Offline</h1>
+      <h1>Triage B2B Security Questionnaires with <span>File, Line &amp; SHA-256 References</span> — Local &amp; Offline</h1>
       <p class="hero-desc">
         Aegis-Prep scans your local repository using Python AST analysis plus heuristic TypeScript/JS, Terraform HCL, Dockerfile, and manifest scanners.
-        Every <strong>PATTERN FOUND IN CODE</strong> draft is anchored to exact file paths, line numbers, and SHA-256 file references inside a standalone, zero-CDN HTML Evidence Room.
+        Each draft cites the files, line ranges, and SHA-256 file hashes it matched; repository-wide checks cite the scan manifest hash inside a standalone, zero-CDN HTML Evidence Room.
         Anything not matched, risky, custom, or requiring legal/SOC 2 attestation halts cleanly as <strong>ANDON STOP</strong> for human review.
       </p>
       <div class="hero-actions">
@@ -601,16 +601,16 @@
         <a class="demo-card" href="./demos/mcp-servers.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Live OSS · Commit aeb33c4a7f97</span>
-              <span class="demo-ratio">3 / 30 MATCHED</span>
+              <span class="demo-tag">Public OSS snapshot · Commit aeb33c4a7f97</span>
+              <span class="demo-ratio">4 / 30 MATCHED</span>
             </div>
             <h3>modelcontextprotocol/servers</h3>
-            <p>Unaffiliated static scan of MCP reference servers. Matches <code>AP-03</code> (SDK inventory: 16 cataloged, 47 unclassified), <code>AP-17</code> (non-root Dockerfiles), and <code>AP-18</code> (explicit version tags), while honestly halting <code>AP-07</code> (37/78 tools) and <code>AP-08</code> (48/78 tools) on partial coverage.</p>
-            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 10.0%;"></div></div>
+            <p>Unaffiliated static scan of MCP reference servers. Matches <code>AP-03</code> (4 distinct known-SDK packages / 16 manifest entries; 48 unclassified), <code>AP-07</code> (73/73 tool registrations have an input schema), <code>AP-08</code> (73/73 tool registrations declare annotations), and <code>AP-17</code> (7 non-root Dockerfiles), while honestly halting <code>AP-18</code> (floating <code>uv:python3.12-bookworm-slim</code> tags).</p>
+            <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 13.3%;"></div></div>
             <div class="demo-stats">
               <span>533 files</span>
-              <span>156 facts</span>
-              <span>16 SDK entries</span>
+              <span>150 facts</span>
+              <span>4 distinct SDKs (16 entries)</span>
               <span>309 non-prod isolated</span>
             </div>
           </div>
@@ -620,16 +620,16 @@
         <a class="demo-card honesty" href="./demos/gpt-researcher.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Live OSS · Commit 972de01cdb27</span>
+              <span class="demo-tag">Public OSS snapshot · Commit 972de01cdb27</span>
               <span class="demo-ratio">0 / 30 MATCHED · 30 ANDON STOP</span>
             </div>
             <h3>assafelovic/gpt-researcher</h3>
-            <p>Unaffiliated static scan of a multi-LLM FastAPI + Terraform project. Halts all 30 starter controls (including unlisted SDK imports on <code>AP-03</code>, non-empty env fallback and 52 truncated lines on <code>AP-04</code>, mixed LLM routing, and floating <code>node:slim</code> base images).</p>
+            <p>Unaffiliated static scan of a multi-LLM FastAPI + Terraform project. Halts all 30 starter controls (including an unlisted <code>langchain_aws</code> import on <code>AP-03</code>, non-empty env fallback and 52 truncated lines on <code>AP-04</code>, SG-creating remote Terraform module on <code>AP-20</code>, mixed LLM routing, and floating <code>node:slim</code> base images).</p>
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 0.0%;"></div></div>
             <div class="demo-stats">
               <span>949 files</span>
-              <span>68 facts</span>
-              <span>21 SDK entries</span>
+              <span>112 facts</span>
+              <span>12 distinct SDKs (21 entries)</span>
               <span>494 non-prod · 52 trunc lines</span>
             </div>
           </div>
@@ -639,28 +639,29 @@
         <a class="demo-card honesty" href="./demos/openai-agents-python.html">
           <div>
             <div class="demo-top">
-              <span class="demo-tag">Conservative Boundary · a5c9c90380be</span>
+              <span class="demo-tag">Public OSS snapshot · Commit a5c9c90380be</span>
               <span class="demo-ratio">2 / 30 MATCHED · 28 ANDON STOP</span>
             </div>
             <h3>openai/openai-agents-python</h3>
-            <p>Unaffiliated static scan of a pure Python SDK with 1,454 test, example, and doc files. Isolates all non-production paths from positive claims, reports 7 cataloged SDKs (59 unclassified packages), and halts 28 of 30 starter controls as <strong>ANDON STOP</strong>.</p>
+            <p>Unaffiliated static scan of a pure Python SDK with 1,454 test, example, and doc files. Isolates all non-production paths from positive claims, reports 7 distinct known-SDK packages (7 manifest entries; 59 unclassified), and halts 28 of 30 starter controls as <strong>ANDON STOP</strong>.</p>
             <div class="mini-bar" aria-hidden="true"><div class="mini-bar-fill" style="width: 6.7%;"></div></div>
             <div class="demo-stats">
               <span>1,817 files</span>
-              <span>158 facts</span>
-              <span>7 SDK entries</span>
+              <span>125 facts</span>
+              <span>7 distinct SDKs (7 entries)</span>
               <span>1,454 non-prod · 9 binary · 1 symlink</span>
             </div>
           </div>
           <span class="demo-cta">Inspect Honest Andon Stops &rarr;</span>
         </a>
       </div>
+      <p class="section-sub" style="margin-top: 16px; max-width: none; font-size: 13px;">Unaffiliated with the scanned projects; no endorsement by or of them is implied. Automated heuristic pattern scans of public commits. Not security assessments or vulnerability reports: flagged items are unverified pattern matches. Project names are trademarks of their owners.</p>
     </section>
 
     <section id="architecture" aria-labelledby="arch-heading">
       <div class="section-head">
         <div>
-          <div class="section-kicker">Threat Model &amp; Trust Boundary</div>
+          <div class="section-kicker">Local-Only Trust Boundary · <a href="https://github.com/aegis-prep/aegis-prep/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">SECURITY.md</a></div>
           <h2 class="section-title" id="arch-heading">Local-Only, Snippet-Free Architecture</h2>
           <p class="section-sub">Raw source files never leave your machine. Aegis-Prep runs 100% offline using only the Python 3.11+ standard library with zero network imports.</p>
         </div>
@@ -739,7 +740,7 @@
     <section id="quickstart" aria-labelledby="qs-heading">
       <div class="section-head">
         <div>
-          <div class="section-kicker">Run Locally in Under 10 Seconds</div>
+          <div class="section-kicker">Runs Locally: Seconds to Tens of Seconds per Repository</div>
           <h2 class="section-title" id="qs-heading">Quickstart</h2>
           <p class="section-sub">Requires only Python 3.11+ (with <code>uv</code> / <code>uvx</code>, <code>pipx</code>, or <code>pip</code>). Zero external runtime dependencies, zero telemetry, zero accounts. Installing from PyPI needs network access once; the scan itself makes no network calls.</p>
         </div>

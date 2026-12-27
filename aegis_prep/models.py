@@ -19,7 +19,7 @@ class Fact:
     line_start: int
     line_end: int
     file_sha256: str
-    snippet_sha256: str
+    snippet_sha256: str | None
     redacted_snippet: str
     redactions_applied: int = 0
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -28,6 +28,7 @@ class Fact:
         data = asdict(self)
         if not include_snippets:
             data.pop("redacted_snippet", None)
+            data["snippet_sha256"] = None
         return data
 
 
@@ -105,7 +106,7 @@ class EvidenceCitation:
     line_start: int
     line_end: int
     file_sha256: str
-    snippet_sha256: str
+    snippet_sha256: str | None
     redacted_snippet: str
     redactions_applied: int = 0
 
@@ -113,6 +114,7 @@ class EvidenceCitation:
         data = asdict(self)
         if not include_snippets:
             data.pop("redacted_snippet", None)
+            data["snippet_sha256"] = None
         return data
 
 
@@ -137,6 +139,7 @@ class EvaluatedQuestion:
             "category": self.category,
             "question": self.question,
             "status": self.status,
+            "review_required": True,
             "matcher_mode": self.matcher_mode,
             "matched_rule": self.matched_rule,
             "answer_draft": self.answer_draft,
